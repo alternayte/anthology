@@ -1,4 +1,7 @@
+using System.Net;
+using System.Net.Sockets;
 using Deedbox;
+using Microsoft.Extensions.Options;
 using Npgsql;
 
 namespace Anthology.Modules.Tracking;
@@ -10,6 +13,84 @@ public static class TrackingModule
         IConfiguration configuration
     )
     {
+        services.Configure<ImportListOptions>(configuration.GetSection(ImportListOptions.Section));
+        services
+            .AddHttpClient(ImportList.HttpClientName)
+            .ConfigurePrimaryHttpMessageHandler(sp =>
+            {
+                var options = sp.GetRequiredService<IOptions<ImportListOptions>>().Value;
+                var handler = new SocketsHttpHandler
+                {
+                    AllowAutoRedirect = false,
+                    UseCookies = false,
+                    ConnectTimeout = TimeSpan.FromSeconds(10),
+                };
+
+                handler.ConnectCallback = async (context, ct) =>
+                {
+                    var host = context.DnsEndPoint.Host;
+                    IPAddress[] addresses;
+                    if (IPAddress.TryParse(host, out var literal))
+                    {
+                        addresses = [literal];
+                    }
+                    else
+                    {
+                        addresses = await Dns.GetHostAddressesAsync(host, ct);
+                    }
+
+                    if (addresses.Length == 0)
+                        throw new HttpRequestException("Could not resolve the import host.");
+
+                    if (
+                        !options.AllowPrivateAddresses && addresses.Any(ImportList.IsBlockedAddress)
+                    )
+                        throw new HttpRequestException(
+                            "The import URL points to a blocked address."
+                        );
+
+                    var candidates = options.AllowPrivateAddresses
+                        ? addresses
+                        : addresses.Where(a => !ImportList.IsBlockedAddress(a)).ToArray();
+
+                    Exception? lastError = null;
+                    foreach (var target in candidates)
+                    {
+                        var socket = new Socket(
+                            target.AddressFamily,
+                            SocketType.Stream,
+                            ProtocolType.Tcp
+                        )
+                        {
+                            NoDelay = true,
+                        };
+                        try
+                        {
+                            await socket.ConnectAsync(
+                                new IPEndPoint(target, context.DnsEndPoint.Port),
+                                ct
+                            );
+                            return new NetworkStream(socket, ownsSocket: true);
+                        }
+                        catch (Exception ex)
+                            when (ex is SocketException or OperationCanceledException)
+                        {
+                            socket.Dispose();
+                            lastError = ex;
+                            if (ex is OperationCanceledException)
+                                throw;
+                        }
+                    }
+
+                    throw new HttpRequestException(
+                        "Could not connect to the import host.",
+                        lastError
+                    );
+                };
+
+                return handler;
+            });
+
         services.AddDbContext<TrackingDbContext>(
             (sp, options) =>
                 options

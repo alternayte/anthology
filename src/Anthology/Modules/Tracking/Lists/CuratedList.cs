@@ -104,6 +104,7 @@ public static class CuratedList
             AddItemToList.Command c => HandleAddItem(state, c),
             RemoveItemFromList.Command c => HandleRemoveItem(state, c),
             ReorderItem.Command c => HandleReorder(state, c),
+            ImportList.Command c => HandleImport(state, c),
             _ => Error.Unprocessable("lists.unknown_command", "Unrecognised command."),
         };
 
@@ -258,6 +259,25 @@ public static class CuratedList
         }
 
         return Ok(new ListItemReordered(c.TitleId, newPosition));
+    }
+
+    private static Result<IReadOnlyList<IDomainEvent>> HandleImport(
+        CuratedListState state,
+        ImportList.Command c
+    )
+    {
+        if (state.Version > 0)
+            return Error.Conflict("lists.already_exists", "List already exists.");
+
+        var events = new List<IDomainEvent>
+        {
+            new ListCreated(c.UserId, c.Name, null, ListVisibility.Private, c.At),
+        };
+        var position = 1.0;
+        foreach (var titleId in c.MatchedTitleIds)
+            events.Add(new ItemAddedToList(titleId, position++, c.At));
+
+        return Result<IReadOnlyList<IDomainEvent>>.FromValue(events);
     }
 
     private static Result<IReadOnlyList<IDomainEvent>> Ok(IDomainEvent e) =>
