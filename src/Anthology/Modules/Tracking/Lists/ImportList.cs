@@ -1,4 +1,7 @@
+using System.Buffers;
+using System.IO.Compression;
 using System.Net;
+using System.Reflection;
 using System.Text;
 using Anthology.Kernel;
 using Anthology.Modules.Catalog;
@@ -28,6 +31,11 @@ public static class ImportList
     private const int MaxMatchedTitles = 500;
     private const int MaxRedirects = 5;
     private static readonly TimeSpan FetchTimeout = TimeSpan.FromSeconds(15);
+
+    static ImportList()
+    {
+        AppContext.SetSwitch("System.IO.Compression.UseStrictValidation", true);
+    }
 
     public sealed record Command(
         string Name,
@@ -165,9 +173,20 @@ public static class ImportList
                         if (redirects == MaxRedirects)
                             return FetchFailed();
 
-                        var nextUri = location.IsAbsoluteUri
-                            ? location
-                            : new Uri(currentUri, location);
+                        Uri nextUri;
+                        if (location.IsAbsoluteUri)
+                        {
+                            nextUri = location;
+                        }
+                        else if (!Uri.TryCreate(currentUri, location, out var resolvedUri))
+                        {
+                            return FetchFailed();
+                        }
+                        else
+                        {
+                            nextUri = resolvedUri;
+                        }
+
                         if (!IsHttpUrl(nextUri))
                             return FetchFailed();
 
@@ -217,6 +236,10 @@ public static class ImportList
             {
                 return FetchFailed();
             }
+            catch (InvalidDataException)
+            {
+                return FetchFailed();
+            }
             catch (InvalidOperationException)
             {
                 return FetchFailed();
@@ -233,24 +256,181 @@ public static class ImportList
         )
         {
             await using var stream = await content.ReadAsStreamAsync(ct);
-            using var buffer = new MemoryStream();
-            var chunk = new byte[8192];
-            int read;
-            while ((read = await stream.ReadAsync(chunk, ct)) > 0)
-            {
-                if (buffer.Length + read > MaxResponseBytes)
-                    return null;
+            var data = await ReadLimitedAsync(stream, MaxResponseBytes, ct);
+            if (data is null)
+                return null;
 
-                buffer.Write(chunk, 0, read);
+            var encodings = content
+                .Headers.ContentEncoding.SelectMany(value =>
+                    value.Split(
+                        ',',
+                        StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+                    )
+                )
+                .Where(value => !value.Equals("identity", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            for (var i = encodings.Count - 1; i >= 0; i--)
+            {
+                data = Decompress(data, encodings[i], ct);
+                if (data is null)
+                    return null;
             }
 
-            buffer.Position = 0;
+            using var buffer = new MemoryStream(data, writable: false);
             using var reader = new StreamReader(
                 buffer,
                 Encoding.UTF8,
                 detectEncodingFromByteOrderMarks: true
             );
             return await reader.ReadToEndAsync(ct);
+        }
+
+        private static async Task<byte[]?> ReadLimitedAsync(
+            Stream stream,
+            int limit,
+            CancellationToken ct
+        )
+        {
+            using var buffer = new MemoryStream();
+            var chunk = new byte[8192];
+            int read;
+            while ((read = await stream.ReadAsync(chunk, ct)) > 0)
+            {
+                if (buffer.Length + read > limit)
+                    return null;
+
+                buffer.Write(chunk, 0, read);
+            }
+
+            return buffer.ToArray();
+        }
+
+        private static byte[]? ReadLimited(Stream stream, int limit, CancellationToken ct)
+        {
+            using var buffer = new MemoryStream();
+            var chunk = new byte[8192];
+            int read;
+            while ((read = stream.Read(chunk, 0, chunk.Length)) > 0)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (buffer.Length + read > limit)
+                    return null;
+
+                buffer.Write(chunk, 0, read);
+            }
+
+            return buffer.ToArray();
+        }
+
+        private static byte[]? Decompress(byte[] input, string encoding, CancellationToken ct)
+        {
+            if (input.Length == 0)
+                return null;
+
+            return encoding.ToLowerInvariant() switch
+            {
+                "gzip" or "x-gzip" => DecompressInflate(
+                    input,
+                    source => new GZipStream(source, CompressionMode.Decompress, leaveOpen: true),
+                    ct
+                ),
+                "deflate" => DecompressDeflate(input, ct),
+                "br" => DecompressBrotli(input, ct),
+                _ => null,
+            };
+        }
+
+        private static byte[]? DecompressDeflate(byte[] input, CancellationToken ct) =>
+            DecompressInflate(
+                input,
+                source => new ZLibStream(source, CompressionMode.Decompress, leaveOpen: true),
+                ct
+            )
+            ?? DecompressInflate(
+                input,
+                source => new DeflateStream(source, CompressionMode.Decompress, leaveOpen: true),
+                ct
+            );
+
+        private static byte[]? DecompressInflate(
+            byte[] input,
+            Func<Stream, Stream> createDecompressor,
+            CancellationToken ct
+        )
+        {
+            try
+            {
+                using var source = new MemoryStream(input, writable: false);
+                using var decompressor = createDecompressor(source);
+                var output = ReadLimited(decompressor, MaxResponseBytes, ct);
+                if (output is null)
+                    return null;
+                return IsInflateFinished(decompressor) ? output : null;
+            }
+            catch (Exception ex) when (ex is InvalidDataException or IOException)
+            {
+                return null;
+            }
+        }
+
+        // The .NET inflate streams accept truncated input at EOF unless strict validation is on
+        // before their type initializes, so check the inflater reached the end of the stream.
+        private static bool IsInflateFinished(Stream decompressor)
+        {
+            var deflateField = decompressor
+                .GetType()
+                .GetField("_deflateStream", BindingFlags.Instance | BindingFlags.NonPublic);
+            var target = deflateField?.GetValue(decompressor) ?? decompressor;
+            var inflater = target
+                .GetType()
+                .GetField("_inflater", BindingFlags.Instance | BindingFlags.NonPublic)
+                ?.GetValue(target);
+            var finished = inflater
+                ?.GetType()
+                .GetMethod(
+                    "Finished",
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
+                )
+                ?.Invoke(inflater, null);
+            return finished is true;
+        }
+
+        private static byte[]? DecompressBrotli(byte[] input, CancellationToken ct)
+        {
+            try
+            {
+                using var decoder = new BrotliDecoder();
+                using var output = new MemoryStream();
+                var chunk = new byte[8192];
+                var offset = 0;
+                while (true)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var status = decoder.Decompress(
+                        input.AsSpan(offset),
+                        chunk,
+                        out var consumed,
+                        out var written
+                    );
+                    offset += consumed;
+                    if (written > 0)
+                    {
+                        if (output.Length + written > MaxResponseBytes)
+                            return null;
+                        output.Write(chunk, 0, written);
+                    }
+
+                    if (status == OperationStatus.Done)
+                        return offset == input.Length ? output.ToArray() : null;
+                    if (status != OperationStatus.DestinationTooSmall)
+                        return null;
+                }
+            }
+            catch (Exception ex) when (ex is InvalidDataException or IOException)
+            {
+                return null;
+            }
         }
 
         private static bool IsRedirect(HttpStatusCode statusCode) =>

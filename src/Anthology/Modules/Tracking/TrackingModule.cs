@@ -24,7 +24,7 @@ public static class TrackingModule
                     AllowAutoRedirect = false,
                     UseCookies = false,
                     UseProxy = false,
-                    AutomaticDecompression = DecompressionMethods.All,
+                    AutomaticDecompression = DecompressionMethods.None,
                     ConnectTimeout = TimeSpan.FromSeconds(10),
                 };
 
