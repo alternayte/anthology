@@ -12,7 +12,8 @@ using Xunit;
 
 namespace Anthology.Tests;
 
-public sealed class ListImportAmbiguousLinesTests(WebAppFixture fixture) : IClassFixture<WebAppFixture>
+public sealed class ListImportAmbiguousLinesTests(WebAppFixture fixture)
+    : IClassFixture<WebAppFixture>
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -179,9 +180,7 @@ public sealed class ListImportAmbiguousLinesTests(WebAppFixture fixture) : IClas
         await SeedAmbiguousTitlesAsync(nameA);
         await SeedAmbiguousTitlesAsync(nameB);
         await SeedTitleAsync(uniqueName);
-        await using var server = new TextFileServer(
-            $"{nameB}\n{uniqueName}\n{nameA}\n{nameB}\n"
-        );
+        await using var server = new TextFileServer($"{nameB}\n{uniqueName}\n{nameA}\n{nameB}\n");
 
         var response = await ImportAsync(client, "Ambiguous Order", server.Url);
 
