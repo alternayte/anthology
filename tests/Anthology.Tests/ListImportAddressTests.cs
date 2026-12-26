@@ -72,7 +72,9 @@ public sealed class ListImportAddressTests
     [InlineData("2001:30::")]
     [InlineData("3ffe:ffff:ffff:ffff:ffff:ffff:ffff:ffff")]
     [InlineData("3fff:1000::")]
-    public void IsBlockedAddress_allows_public_addresses_adjacent_to_new_reserved_ranges(string address)
+    public void IsBlockedAddress_allows_public_addresses_adjacent_to_new_reserved_ranges(
+        string address
+    )
     {
         ImportList.IsBlockedAddress(IPAddress.Parse(address)).Should().BeFalse();
     }
