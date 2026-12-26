@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using Deedbox;
 using Npgsql;
 
@@ -17,12 +19,64 @@ public static class TrackingModule
                     .UseSnakeCaseNamingConvention()
         );
 
+        services
+            .AddHttpClient(
+                ImportListDescription.HttpClientName,
+                client =>
+                {
+                    client.Timeout = TimeSpan.FromSeconds(10);
+                }
+            )
+            .ConfigurePrimaryHttpMessageHandler(() =>
+                new SocketsHttpHandler
+                {
+                    AllowAutoRedirect = false,
+                    UseProxy = false,
+                    UseCookies = false,
+                    ConnectCallback = ConnectPublicAsync,
+                }
+            );
+
         services.AddScoped<GetDiary.Handler>();
         services.AddScoped<GetLibrary.Handler>();
         services.AddScoped<GetList.Handler>();
         services.AddScoped<GetUserLists.Handler>();
 
         return services;
+    }
+
+    private static async ValueTask<Stream> ConnectPublicAsync(
+        SocketsHttpConnectionContext context,
+        CancellationToken ct
+    )
+    {
+        var host = context.DnsEndPoint.Host;
+        var addresses = IPAddress.TryParse(host, out var literal)
+            ? [literal]
+            : await Dns.GetHostAddressesAsync(host, ct);
+
+        if (addresses.Length == 0)
+            throw new HttpRequestException("Could not resolve the import url host.");
+
+        foreach (var address in addresses)
+        {
+            if (!ImportListDescription.Handler.IsPublicAddress(address))
+                throw new HttpRequestException(
+                    "The import url resolves to a non-public network address."
+                );
+        }
+
+        var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+        try
+        {
+            await socket.ConnectAsync(addresses, context.DnsEndPoint.Port, ct);
+            return new NetworkStream(socket, ownsSocket: true);
+        }
+        catch
+        {
+            socket.Dispose();
+            throw;
+        }
     }
 
     public static IReadOnlyList<string> StreamTypes { get; } =

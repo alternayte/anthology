@@ -744,6 +744,47 @@
         }
       }
     },
+    "/api/tracking/lists/{listId}/description/import": {
+      "post": {
+        "tags": [
+          "Lists"
+        ],
+        "operationId": "importListDescription",
+        "parameters": [
+          {
+            "name": "listId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportListDescriptionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CuratedListDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tracking/lists/{listId}/items": {
       "post": {
         "tags": [
@@ -1493,6 +1534,20 @@
             "format": "int32"
           },
           "posterPath": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ImportListDescriptionRequest": {
+        "required": [
+          "url"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
             "type": [
               "null",
               "string"
