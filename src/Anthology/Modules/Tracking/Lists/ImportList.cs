@@ -19,7 +19,8 @@ public sealed class ImportListOptions
 public sealed record ImportListDto(
     Guid ListId,
     int AddedCount,
-    IReadOnlyList<string> UnmatchedLines
+    IReadOnlyList<string> UnmatchedLines,
+    IReadOnlyList<string> AmbiguousLines
 );
 
 public static class ImportList
@@ -107,10 +108,19 @@ public static class ImportList
             var titleIds = new List<Guid>();
             var seenTitleIds = new HashSet<Guid>();
             var unmatchedLines = new List<string>();
+            var ambiguousLines = new List<string>();
 
             foreach (var line in lines)
             {
-                if (titleIdsByName.TryGetValue(line, out var matches) && matches.Count == 1)
+                if (!titleIdsByName.TryGetValue(line, out var matches))
+                {
+                    unmatchedLines.Add(line);
+                }
+                else if (matches.Count > 1)
+                {
+                    ambiguousLines.Add(line);
+                }
+                else
                 {
                     var titleId = matches[0];
                     if (seenTitleIds.Add(titleId))
@@ -122,10 +132,6 @@ public static class ImportList
                                 "The list file matches too many titles."
                             );
                     }
-                }
-                else
-                {
-                    unmatchedLines.Add(line);
                 }
             }
 
@@ -139,7 +145,12 @@ public static class ImportList
                 );
 
             return result.Match<Result<ImportListDto>>(
-                _ => new ImportListDto(command.ListId, titleIds.Count, unmatchedLines),
+                _ => new ImportListDto(
+                    command.ListId,
+                    titleIds.Count,
+                    unmatchedLines,
+                    ambiguousLines
+                ),
                 error => error
             );
         }
