@@ -100,6 +100,7 @@ public static class CuratedList
         {
             CreateList.Command c => HandleCreate(state, c),
             UpdateList.Command c => HandleUpdate(state, c),
+            ImportListDescription.Command c => HandleImportDescription(state, c),
             DeleteList.Command c => HandleDelete(state, c),
             AddItemToList.Command c => HandleAddItem(state, c),
             RemoveItemFromList.Command c => HandleRemoveItem(state, c),
@@ -178,6 +179,23 @@ public static class CuratedList
             events.Add(new ListVisibilityChanged(c.Visibility.Value));
 
         return Result<IReadOnlyList<IDomainEvent>>.FromValue(events);
+    }
+
+    private static Result<IReadOnlyList<IDomainEvent>> HandleImportDescription(
+        CuratedListState state,
+        ImportListDescription.Command c
+    )
+    {
+        if (state.Version == 0)
+            return Error.NotFound("lists.not_found", "List not found.");
+        if (state.IsDeleted)
+            return Error.Conflict("lists.deleted", "List has been deleted.");
+        if (state.UserId != c.UserId)
+            return Error.NotFound("lists.not_found", "List not found.");
+        if (c.Description == state.Description)
+            return Result<IReadOnlyList<IDomainEvent>>.FromValue(new List<IDomainEvent>());
+
+        return Ok(new ListDescriptionChanged(c.Description));
     }
 
     private static Result<IReadOnlyList<IDomainEvent>> HandleDelete(
