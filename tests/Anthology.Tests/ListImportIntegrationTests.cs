@@ -353,10 +353,7 @@ public sealed class ListImportIntegrationTests(WebAppFixture fixture) : IClassFi
         var ct = TestContext.Current.CancellationToken;
         var (client, _) = await CreateAuthenticatedClientAsync();
         var suffix = Guid.NewGuid().ToString("N");
-        var titleNames = Enumerable
-            .Range(0, 501)
-            .Select(i => $"Many Match {suffix} {i}")
-            .ToList();
+        var titleNames = Enumerable.Range(0, 501).Select(i => $"Many Match {suffix} {i}").ToList();
         await SeedTitlesAsync(titleNames);
         await using var server = new TextFileServer(string.Join("\n", titleNames) + "\n");
 
@@ -410,11 +407,7 @@ public sealed class ListImportIntegrationTests(WebAppFixture fixture) : IClassFi
     {
         var ct = TestContext.Current.CancellationToken;
         var (client, _) = await CreateAuthenticatedClientAsync();
-        await using var server = new TextFileServer(
-            "",
-            statusCode: 404,
-            reasonPhrase: "Not Found"
-        );
+        await using var server = new TextFileServer("", statusCode: 404, reasonPhrase: "Not Found");
 
         var response = await ImportAsync(client, "Missing File", server.Url);
 
@@ -467,9 +460,10 @@ public sealed class ListImportIntegrationTests(WebAppFixture fixture) : IClassFi
         var ct = TestContext.Current.CancellationToken;
         var response = await client.GetAsync("/api/tracking/lists", ct);
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var lists = await response.Content.ReadFromJsonAsync<
-            List<GetUserLists.ListSummaryDto>
-        >(JsonOptions, ct);
+        var lists = await response.Content.ReadFromJsonAsync<List<GetUserLists.ListSummaryDto>>(
+            JsonOptions,
+            ct
+        );
         lists.Should().NotBeNull();
         return lists!;
     }
