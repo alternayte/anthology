@@ -27,11 +27,7 @@ public static class ImportListDescription
     {
         public Validator()
         {
-            RuleFor(x => x.Url)
-                .Cascade(CascadeMode.Stop)
-                .NotEmpty()
-                .Must(url => Uri.TryCreate(url, UriKind.Absolute, out _))
-                .WithMessage("Url must be a valid absolute URL.");
+            RuleFor(x => x.Url).NotEmpty();
         }
     }
 
@@ -139,7 +135,7 @@ public static class ImportListDescription
                 return Unreadable();
             }
 
-            if (text is null)
+            if (text is null || text.Contains('\0'))
                 return Unreadable();
 
             var description = text.Trim();
@@ -192,7 +188,11 @@ public static class ImportListDescription
                     && !(b[0] == 172 && b[1] >= 16 && b[1] <= 31)
                     && !(b[0] == 192 && b[1] == 168)
                     && !(b[0] == 192 && b[1] == 0 && b[2] == 0)
+                    && !(b[0] == 192 && b[1] == 0 && b[2] == 2)
+                    && !(b[0] == 192 && b[1] == 88 && b[2] == 99)
                     && !(b[0] == 198 && (b[1] == 18 || b[1] == 19))
+                    && !(b[0] == 198 && b[1] == 51 && b[2] == 100)
+                    && !(b[0] == 203 && b[1] == 0 && b[2] == 113)
                     && b[0] < 224;
             }
 
@@ -225,6 +225,37 @@ public static class ImportListDescription
                 if (b[0] == 0x20 && b[1] == 0x02)
                     return IsPublicAddress(new IPAddress(b[2..6]));
                 if (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x00 && b[3] == 0x00)
+                    return false;
+                if (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x0d && b[3] == 0xb8)
+                    return false;
+                if (b[0] == 0x3f && b[1] == 0xff && (b[2] & 0xf0) == 0x00)
+                    return false;
+                if (
+                    b[0] == 0x20
+                    && b[1] == 0x01
+                    && b[2] == 0x00
+                    && b[3] == 0x02
+                    && b[4] == 0x00
+                    && b[5] == 0x00
+                )
+                    return false;
+                if (
+                    b[0] == 0x20
+                    && b[1] == 0x01
+                    && b[2] == 0x00
+                    && ((b[3] & 0xf0) == 0x10 || (b[3] & 0xf0) == 0x20)
+                )
+                    return false;
+                if (
+                    b[0] == 0x01
+                    && b[1] == 0x00
+                    && b[2] == 0x00
+                    && b[3] == 0x00
+                    && b[4] == 0x00
+                    && b[5] == 0x00
+                    && b[6] == 0x00
+                    && b[7] == 0x00
+                )
                     return false;
                 return true;
             }

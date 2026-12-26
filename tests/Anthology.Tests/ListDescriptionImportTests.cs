@@ -47,6 +47,12 @@ public sealed class ListDescriptionImportTests(WebAppFixture fixture) : IClassFi
             Content = new StringContent(text, Encoding.UTF8, "text/plain"),
         });
 
+    private static string BuildUrl(string address)
+    {
+        var host = address.Contains(':') ? $"[{address}]" : address;
+        return $"http://{host}/description.txt";
+    }
+
     private static async Task<CuratedListDto> CreateListAsync(
         HttpClient client,
         string? description,
@@ -274,21 +280,68 @@ public sealed class ListDescriptionImportTests(WebAppFixture fixture) : IClassFi
     }
 
     [Fact]
-    public async Task Import_rejects_missing_or_malformed_url_with_400()
+    public async Task Import_rejects_missing_or_empty_url_with_400()
     {
         var ct = TestContext.Current.CancellationToken;
-        using var factory = CreateFactory(RespondWith("Should not be read"));
+        var handler = RespondWith("Should not be read");
+        using var factory = CreateFactory(handler);
         var client = await AuthHelper.CreateAuthenticatedClientAsync(factory, ct);
         var list = await CreateListAsync(client, "Unchanged", ct);
 
         var missing = await ImportAsync(client, list.ListId, null, ct);
         missing.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
-        var malformed = await ImportAsync(client, list.ListId, "not a url", ct);
-        malformed.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var empty = await ImportAsync(client, list.ListId, string.Empty, ct);
+        empty.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
+        var omitted = await client.PostAsJsonAsync(
+            $"/api/tracking/lists/{list.ListId}/description/import",
+            new { },
+            ct
+        );
+        omitted.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        handler.RequestCount.Should().Be(0);
         var detail = await GetListAsync(client, list.ListId, ct);
         detail.Description.Should().Be("Unchanged");
+    }
+
+    [Fact]
+    public async Task Import_rejects_non_absolute_url_with_422_and_unreadable_text_detail()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var handler = RespondWith("Should not be read");
+        using var factory = CreateFactory(handler);
+        var client = await AuthHelper.CreateAuthenticatedClientAsync(factory, ct);
+        var list = await CreateListAsync(client, "Unchanged", ct);
+
+        var response = await ImportAsync(client, list.ListId, "not a url", ct);
+
+        response.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        var detail = await ReadProblemDetailAsync(response, ct);
+        detail.Should().ContainEquivalentOf("could not read the text at the url");
+        handler.RequestCount.Should().Be(0);
+        var listDetail = await GetListAsync(client, list.ListId, ct);
+        listDetail.Description.Should().Be("Unchanged");
+    }
+
+    [Fact]
+    public async Task Import_rejects_text_containing_nul_character_with_422()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var handler = RespondWith("Before\0after");
+        using var factory = CreateFactory(handler);
+        var client = await AuthHelper.CreateAuthenticatedClientAsync(factory, ct);
+        var list = await CreateListAsync(client, "Unchanged", ct);
+
+        var response = await ImportAsync(client, list.ListId, PublicUrl, ct);
+
+        response.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        var detail = await ReadProblemDetailAsync(response, ct);
+        detail.Should().ContainEquivalentOf("could not read the text at the url");
+        handler.RequestCount.Should().Be(1);
+        var listDetail = await GetListAsync(client, list.ListId, ct);
+        listDetail.Description.Should().Be("Unchanged");
     }
 
     [Fact]
@@ -347,6 +400,79 @@ public sealed class ListDescriptionImportTests(WebAppFixture fixture) : IClassFi
         handler.RequestCount.Should().Be(0);
         var detail = await GetListAsync(client, list.ListId, ct);
         detail.Description.Should().Be("Unchanged");
+    }
+
+    [Theory]
+    [InlineData("192.0.2.1")]
+    [InlineData("198.51.100.1")]
+    [InlineData("203.0.113.1")]
+    [InlineData("192.88.99.1")]
+    [InlineData("2001:db8::1")]
+    [InlineData("3fff::1")]
+    [InlineData("2001:2::1")]
+    [InlineData("2001:10::1")]
+    [InlineData("2001:20::1")]
+    [InlineData("100::1")]
+    public async Task Import_rejects_reserved_address_without_fetching(string address)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var handler = RespondWith("Reserved secret");
+        using var factory = CreateFactory(handler);
+        var client = await AuthHelper.CreateAuthenticatedClientAsync(factory, ct);
+        var list = await CreateListAsync(client, "Unchanged", ct);
+
+        var response = await ImportAsync(client, list.ListId, BuildUrl(address), ct);
+
+        response.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        var detail = await ReadProblemDetailAsync(response, ct);
+        detail.Should().ContainEquivalentOf("could not read the text at the url");
+        handler.RequestCount.Should().Be(0);
+        var listDetail = await GetListAsync(client, list.ListId, ct);
+        listDetail.Description.Should().Be("Unchanged");
+    }
+
+    [Fact]
+    public async Task Import_with_real_handler_rejects_private_host_and_unresolvable_host()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = await AuthHelper.CreateAuthenticatedClientAsync(fixture.Factory, ct);
+        var list = await CreateListAsync(client, "Unchanged", ct);
+
+        var privateHost = await ImportAsync(
+            client,
+            list.ListId,
+            "http://localhost:9/description.txt",
+            ct
+        );
+        privateHost.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        var privateDetail = await ReadProblemDetailAsync(privateHost, ct);
+        privateDetail.Should().ContainEquivalentOf("could not read the text at the url");
+
+        var unresolvable = await ImportAsync(
+            client,
+            list.ListId,
+            "http://does-not-resolve.invalid/description.txt",
+            ct
+        );
+        unresolvable.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        var unresolvableDetail = await ReadProblemDetailAsync(unresolvable, ct);
+        unresolvableDetail.Should().ContainEquivalentOf("could not read the text at the url");
+
+        var listDetail = await GetListAsync(client, list.ListId, ct);
+        listDetail.Description.Should().Be("Unchanged");
+    }
+
+    [Fact]
+    public async Task Real_connection_refuses_host_that_resolves_to_private_address()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var httpClientFactory = fixture.Factory.Services.GetRequiredService<IHttpClientFactory>();
+        using var client = httpClientFactory.CreateClient(ImportListDescription.HttpClientName);
+
+        var act = () => client.GetAsync("http://localhost:9/description.txt", ct);
+
+        var exception = await act.Should().ThrowAsync<HttpRequestException>();
+        exception.Which.ToString().Should().ContainEquivalentOf("non-public network address");
     }
 
     [Fact]
@@ -420,6 +546,51 @@ public sealed class ListDescriptionImportTests(WebAppFixture fixture) : IClassFi
         handler.RequestCount.Should().Be(1);
         var detail = await GetListAsync(client, list.ListId, ct);
         detail.Description.Should().Be("Unchanged");
+    }
+
+    [Theory]
+    [InlineData("192.0.2.1")]
+    [InlineData("198.51.100.1")]
+    [InlineData("203.0.113.1")]
+    [InlineData("192.88.99.1")]
+    [InlineData("2001:db8::1")]
+    [InlineData("3fff::1")]
+    [InlineData("2001:2::1")]
+    [InlineData("2001:10::1")]
+    [InlineData("2001:20::1")]
+    [InlineData("100::1")]
+    public async Task Import_rejects_redirect_to_reserved_address_without_fetching_it(
+        string address
+    )
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var requested = new List<Uri>();
+        var handler = new StubHttpHandler(request =>
+        {
+            requested.Add(request.RequestUri!);
+            if (request.RequestUri!.AbsoluteUri == "http://93.184.216.34/redirect")
+                return new HttpResponseMessage(HttpStatusCode.Found)
+                {
+                    Headers = { Location = new Uri(BuildUrl(address)) },
+                };
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("Reserved secret", Encoding.UTF8, "text/plain"),
+            };
+        });
+        using var factory = CreateFactory(handler);
+        var client = await AuthHelper.CreateAuthenticatedClientAsync(factory, ct);
+        var list = await CreateListAsync(client, "Unchanged", ct);
+
+        var response = await ImportAsync(client, list.ListId, "http://93.184.216.34/redirect", ct);
+
+        response.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        var detail = await ReadProblemDetailAsync(response, ct);
+        detail.Should().ContainEquivalentOf("could not read the text at the url");
+        requested.Should().Equal(new Uri("http://93.184.216.34/redirect"));
+        var listDetail = await GetListAsync(client, list.ListId, ct);
+        listDetail.Description.Should().Be("Unchanged");
     }
 
     [Fact]
@@ -592,6 +763,37 @@ public sealed class ListDescriptionImportTests(WebAppFixture fixture) : IClassFi
             .Handler.IsPublicAddress(IPAddress.Parse(address))
             .Should()
             .Be(expected);
+    }
+
+    [Theory]
+    [InlineData("192.0.2.0")]
+    [InlineData("192.0.2.255")]
+    [InlineData("198.51.100.0")]
+    [InlineData("198.51.100.255")]
+    [InlineData("203.0.113.0")]
+    [InlineData("203.0.113.255")]
+    [InlineData("192.88.99.0")]
+    [InlineData("192.88.99.255")]
+    [InlineData("2001:db8::")]
+    [InlineData("2001:db8:ffff:ffff:ffff:ffff:ffff:ffff")]
+    [InlineData("3fff::")]
+    [InlineData("3fff:fff:ffff:ffff:ffff:ffff:ffff:ffff")]
+    [InlineData("2001:2::")]
+    [InlineData("2001:2:0:ffff:ffff:ffff:ffff:ffff")]
+    [InlineData("2001:10::")]
+    [InlineData("2001:1f:ffff:ffff:ffff:ffff:ffff:ffff")]
+    [InlineData("2001:20::")]
+    [InlineData("2001:2f:ffff:ffff:ffff:ffff:ffff:ffff")]
+    [InlineData("100::")]
+    [InlineData("100:0:0:0:ffff:ffff:ffff:ffff")]
+    public void IsPublicAddress_rejects_reserved_documentation_and_transition_ranges(
+        string address
+    )
+    {
+        ImportListDescription
+            .Handler.IsPublicAddress(IPAddress.Parse(address))
+            .Should()
+            .BeFalse();
     }
 
     private sealed class StallingStream : Stream
