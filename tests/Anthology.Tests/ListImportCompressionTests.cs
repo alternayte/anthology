@@ -135,7 +135,10 @@ public sealed class ListImportCompressionTests(WebAppFixture fixture) : IClassFi
         return detail!;
     }
 
-    private static async Task AssertFetchFailedAsync(HttpResponseMessage response, CancellationToken ct)
+    private static async Task AssertFetchFailedAsync(
+        HttpResponseMessage response,
+        CancellationToken ct
+    )
     {
         response.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
         var body = await response.Content.ReadAsStringAsync(ct);

@@ -351,8 +351,11 @@ public static class ImportList
                 )
                 : DecompressInflate(
                     input,
-                    source =>
-                        new DeflateStream(source, CompressionMode.Decompress, leaveOpen: true),
+                    source => new DeflateStream(
+                        source,
+                        CompressionMode.Decompress,
+                        leaveOpen: true
+                    ),
                     ct
                 );
 
@@ -433,9 +436,7 @@ public static class ImportList
                         var headerCrc = (ushort)Crc32(
                             input.AsSpan(memberStart, offset - memberStart)
                         );
-                        var expectedHeaderCrc = (ushort)(
-                            input[offset] | (input[offset + 1] << 8)
-                        );
+                        var expectedHeaderCrc = (ushort)(input[offset] | (input[offset + 1] << 8));
                         if (headerCrc != expectedHeaderCrc)
                             return null;
                         offset += 2;
@@ -445,11 +446,13 @@ public static class ImportList
                     byte[] memberOutput;
                     int consumed;
                     using (var source = new OneByteReadStream(input, deflateStart))
-                    using (var decompressor = new DeflateStream(
-                        source,
-                        CompressionMode.Decompress,
-                        leaveOpen: true
-                    ))
+                    using (
+                        var decompressor = new DeflateStream(
+                            source,
+                            CompressionMode.Decompress,
+                            leaveOpen: true
+                        )
+                    )
                     {
                         using var memberBuffer = new MemoryStream();
                         var chunk = new byte[8192];
