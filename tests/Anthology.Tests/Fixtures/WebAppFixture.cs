@@ -50,6 +50,7 @@ public sealed class WebAppFixture : IAsyncLifetime
                         {
                             ["ConnectionStrings:DefaultConnection"] =
                                 _container.GetConnectionString(),
+                            ["ImportList:AllowPrivateAddresses"] = "true",
                         }
                     );
                 }

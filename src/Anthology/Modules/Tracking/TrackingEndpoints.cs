@@ -13,6 +13,8 @@ public sealed record UpdateListRequest(string? Name, string? Description, string
 
 public sealed record AddItemToListRequest(Guid TitleId);
 
+public sealed record ImportListRequest(string Name, string Url);
+
 public sealed record ReorderItemRequest(Guid? AfterTitleId);
 
 public sealed record ImportListDescriptionRequest(string? Url);
@@ -243,6 +245,32 @@ public static class TrackingEndpoints
             .RequireAuthorization()
             .WithName("createList")
             .Produces<CuratedListDto>();
+
+        lists
+            .MapPost(
+                "/import",
+                async (
+                    ImportListRequest request,
+                    ClaimsPrincipal user,
+                    ICommandHandler<ImportList.Command, Result<ImportListDto>> handler,
+                    CancellationToken ct
+                ) =>
+                    (
+                        await handler.Handle(
+                            new ImportList.Command(
+                                request.Name,
+                                request.Url,
+                                user.UserId(),
+                                Guid.NewGuid(),
+                                DateTimeOffset.UtcNow
+                            ),
+                            ct
+                        )
+                    ).ToHttpResult()
+            )
+            .RequireAuthorization()
+            .WithName("importList")
+            .Produces<ImportListDto>();
 
         lists
             .MapPut(
