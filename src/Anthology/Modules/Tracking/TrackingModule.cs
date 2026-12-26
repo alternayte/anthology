@@ -132,9 +132,22 @@ public static class TrackingModule
     )
     {
         var host = context.DnsEndPoint.Host;
-        var addresses = IPAddress.TryParse(host, out var literal)
-            ? [literal]
-            : await Dns.GetHostAddressesAsync(host, ct);
+        IPAddress[] addresses;
+        if (IPAddress.TryParse(host, out var literal))
+        {
+            addresses = [literal];
+        }
+        else
+        {
+            try
+            {
+                addresses = await Dns.GetHostAddressesAsync(host, ct);
+            }
+            catch (Exception ex) when (ex is SocketException or ArgumentException)
+            {
+                throw new HttpRequestException("Could not resolve the import url host.", ex);
+            }
+        }
 
         if (addresses.Length == 0)
             throw new HttpRequestException("Could not resolve the import url host.");
@@ -152,6 +165,11 @@ public static class TrackingModule
         {
             await socket.ConnectAsync(addresses, context.DnsEndPoint.Port, ct);
             return new NetworkStream(socket, ownsSocket: true);
+        }
+        catch (SocketException ex)
+        {
+            socket.Dispose();
+            throw new HttpRequestException("Could not connect to the import url host.", ex);
         }
         catch
         {
