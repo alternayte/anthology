@@ -786,14 +786,9 @@ public sealed class ListDescriptionImportTests(WebAppFixture fixture) : IClassFi
     [InlineData("2001:2f:ffff:ffff:ffff:ffff:ffff:ffff")]
     [InlineData("100::")]
     [InlineData("100:0:0:0:ffff:ffff:ffff:ffff")]
-    public void IsPublicAddress_rejects_reserved_documentation_and_transition_ranges(
-        string address
-    )
+    public void IsPublicAddress_rejects_reserved_documentation_and_transition_ranges(string address)
     {
-        ImportListDescription
-            .Handler.IsPublicAddress(IPAddress.Parse(address))
-            .Should()
-            .BeFalse();
+        ImportListDescription.Handler.IsPublicAddress(IPAddress.Parse(address)).Should().BeFalse();
     }
 
     private sealed class StallingStream : Stream
