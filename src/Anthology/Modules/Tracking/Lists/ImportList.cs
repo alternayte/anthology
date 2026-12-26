@@ -78,27 +78,26 @@ public static class ImportList
                 return linesResult.Error;
 
             var lines = linesResult.Value;
-            var lineNames = lines.Select(l => l.ToLowerInvariant()).Distinct().ToList();
+            var lineNames = await LowerLinesAsync(lines, ct);
+            var uniqueLineNames = lineNames.Distinct().ToList();
             var titles = await catalogDb
                 .Titles.AsNoTracking()
                 .Where(t =>
                     t.ParentTitleId == null
                     && t.MediaType != MediaType.Season
                     && t.MediaType != MediaType.Episode
-                    && lineNames.Contains(t.Name.ToLower())
+                    && uniqueLineNames.Contains(t.Name.ToLower())
                 )
-                .Select(t => new { t.TitleId, t.Name })
+                .Select(t => new { t.TitleId, LowerName = t.Name.ToLower() })
                 .ToListAsync(ct);
 
-            var titleIdsByName = new Dictionary<string, List<Guid>>(
-                StringComparer.OrdinalIgnoreCase
-            );
+            var titleIdsByName = new Dictionary<string, List<Guid>>(StringComparer.Ordinal);
             foreach (var title in titles)
             {
-                if (!titleIdsByName.TryGetValue(title.Name, out var ids))
+                if (!titleIdsByName.TryGetValue(title.LowerName, out var ids))
                 {
                     ids = [];
-                    titleIdsByName[title.Name] = ids;
+                    titleIdsByName[title.LowerName] = ids;
                 }
 
                 if (!ids.Contains(title.TitleId))
@@ -110,9 +109,10 @@ public static class ImportList
             var unmatchedLines = new List<string>();
             var ambiguousLines = new List<string>();
 
-            foreach (var line in lines)
+            for (var i = 0; i < lines.Count; i++)
             {
-                if (!titleIdsByName.TryGetValue(line, out var matches))
+                var line = lines[i];
+                if (!titleIdsByName.TryGetValue(lineNames[i], out var matches))
                 {
                     unmatchedLines.Add(line);
                 }
@@ -153,6 +153,29 @@ public static class ImportList
                 ),
                 error => error
             );
+        }
+
+        private sealed record LoweredLine(int Ordinal, string Name);
+
+        private async Task<List<string>> LowerLinesAsync(
+            IReadOnlyList<string> lines,
+            CancellationToken ct
+        )
+        {
+            if (lines.Count == 0)
+                return [];
+
+            var lowered = await catalogDb
+                .Database.SqlQueryRaw<LoweredLine>(
+                    """
+                    SELECT u.ordinal::int AS ordinal, lower(u.value) AS name
+                    FROM unnest({0}) WITH ORDINALITY AS u(value, ordinal)
+                    ORDER BY u.ordinal
+                    """,
+                    new object[] { lines.ToArray() }
+                )
+                .ToListAsync(ct);
+            return lowered.Select(l => l.Name).ToList();
         }
 
         private async Task<Result<IReadOnlyList<string>>> FetchLinesAsync(

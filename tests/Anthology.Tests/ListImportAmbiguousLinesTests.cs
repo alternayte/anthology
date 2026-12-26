@@ -271,4 +271,48 @@ public sealed class ListImportAmbiguousLinesTests(WebAppFixture fixture)
         result.AmbiguousLines.Should().Equal(titleName, titleName);
         result.UnmatchedLines.Should().BeEmpty();
     }
+
+    [Fact]
+    public async Task Kelvin_sign_and_ascii_K_titles_make_the_line_ambiguous()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (client, _) = await CreateAuthenticatedClientAsync();
+        var suffix = Guid.NewGuid().ToString("N");
+        var asciiName = $"Kelvin {suffix}";
+        var kelvinName = $"\u212Aelvin {suffix}";
+        await SeedTitleAsync(asciiName, MediaType.Film);
+        await SeedTitleAsync(kelvinName, MediaType.TvShow);
+        var line = $"kelvin {suffix}";
+        await using var server = new TextFileServer($"{line}\n");
+
+        var response = await ImportAsync(client, "Kelvin Ambiguous", server.Url);
+
+        var result = await ReadImportResultAsync(response, ct);
+        result.AmbiguousLines.Should().Equal(line);
+        result.UnmatchedLines.Should().BeEmpty();
+        result.AddedCount.Should().Be(0);
+        var detail = await GetListAsync(client, result.ListId);
+        detail.Items.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Single_Turkish_title_is_added_for_the_istanbul_line()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (client, _) = await CreateAuthenticatedClientAsync();
+        var suffix = Guid.NewGuid().ToString("N");
+        var titleName = $"İstanbul {suffix}";
+        var titleId = await SeedTitleAsync(titleName);
+        var line = $"istanbul {suffix}";
+        await using var server = new TextFileServer($"{line}\n");
+
+        var response = await ImportAsync(client, "Turkish Title", server.Url);
+
+        var result = await ReadImportResultAsync(response, ct);
+        result.AmbiguousLines.Should().BeEmpty();
+        result.UnmatchedLines.Should().BeEmpty();
+        result.AddedCount.Should().Be(1);
+        var detail = await GetListAsync(client, result.ListId);
+        detail.Items.Should().ContainSingle(i => i.TitleId == titleId);
+    }
 }
