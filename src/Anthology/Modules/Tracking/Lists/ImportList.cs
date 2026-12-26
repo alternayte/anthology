@@ -24,6 +24,8 @@ public static class ImportList
     public const string HttpClientName = "ImportList";
 
     private const int MaxResponseBytes = 1024 * 1024;
+    private const int MaxLines = 1000;
+    private const int MaxMatchedTitles = 500;
     private const int MaxRedirects = 5;
     private static readonly TimeSpan FetchTimeout = TimeSpan.FromSeconds(15);
 
@@ -66,12 +68,15 @@ public static class ImportList
             if (linesResult.IsError)
                 return linesResult.Error;
 
+            var lines = linesResult.Value;
+            var lineNames = lines.Select(l => l.ToLowerInvariant()).Distinct().ToList();
             var titles = await catalogDb
                 .Titles.AsNoTracking()
                 .Where(t =>
                     t.ParentTitleId == null
                     && t.MediaType != MediaType.Season
                     && t.MediaType != MediaType.Episode
+                    && lineNames.Contains(t.Name.ToLower())
                 )
                 .Select(t => new { t.TitleId, t.Name })
                 .ToListAsync(ct);
@@ -95,13 +100,20 @@ public static class ImportList
             var seenTitleIds = new HashSet<Guid>();
             var unmatchedLines = new List<string>();
 
-            foreach (var line in linesResult.Value)
+            foreach (var line in lines)
             {
                 if (titleIdsByName.TryGetValue(line, out var matches) && matches.Count == 1)
                 {
                     var titleId = matches[0];
                     if (seenTitleIds.Add(titleId))
+                    {
                         titleIds.Add(titleId);
+                        if (titleIds.Count > MaxMatchedTitles)
+                            return Error.Unprocessable(
+                                "lists.import_too_many_matches",
+                                "The list file matches too many titles."
+                            );
+                    }
                 }
                 else
                 {
@@ -178,8 +190,14 @@ public static class ImportList
                     while (reader.ReadLine() is { } line)
                     {
                         var trimmed = line.Trim();
-                        if (trimmed.Length > 0)
-                            lines.Add(trimmed);
+                        if (trimmed.Length == 0)
+                            continue;
+                        if (lines.Count >= MaxLines)
+                            return Error.Unprocessable(
+                                "lists.import_too_many_lines",
+                                "The list file has too many lines."
+                            );
+                        lines.Add(trimmed);
                     }
 
                     return Result<IReadOnlyList<string>>.FromValue(lines);
@@ -289,6 +307,42 @@ public static class ImportList
             if (bytes[0] == 0xFE && (bytes[1] & 0xC0) == 0x80)
                 return true;
             if (bytes[0] == 0x20 && bytes[1] == 0x01 && bytes[2] == 0x0D && bytes[3] == 0xB8)
+                return true;
+            if (
+                bytes[0] == 0
+                && bytes[1] == 0
+                && bytes[2] == 0
+                && bytes[3] == 0
+                && bytes[4] == 0
+                && bytes[5] == 0
+                && bytes[6] == 0
+                && bytes[7] == 0
+                && bytes[8] == 0
+                && bytes[9] == 0
+                && bytes[10] == 0
+                && bytes[11] == 0
+            )
+                return true;
+            if (bytes[0] == 0x00 && bytes[1] == 0x64 && bytes[2] == 0xFF && bytes[3] == 0x9B)
+                return true;
+            if (bytes[0] == 0x20 && bytes[1] == 0x02)
+                return true;
+            if (bytes[0] == 0x20 && bytes[1] == 0x01 && bytes[2] == 0x00 && bytes[3] == 0x00)
+                return true;
+            if (
+                bytes[0] == 0
+                && bytes[1] == 0
+                && bytes[2] == 0
+                && bytes[3] == 0
+                && bytes[4] == 0
+                && bytes[5] == 0
+                && bytes[6] == 0
+                && bytes[7] == 0
+                && bytes[8] == 0xFF
+                && bytes[9] == 0xFF
+                && bytes[10] == 0x00
+                && bytes[11] == 0x00
+            )
                 return true;
         }
 

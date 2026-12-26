@@ -23,6 +23,8 @@ public static class TrackingModule
                 {
                     AllowAutoRedirect = false,
                     UseCookies = false,
+                    UseProxy = false,
+                    AutomaticDecompression = DecompressionMethods.All,
                     ConnectTimeout = TimeSpan.FromSeconds(10),
                 };
 
