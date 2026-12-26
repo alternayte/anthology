@@ -389,6 +389,95 @@ public class CuratedListTests
         result.Error.Kind.Should().Be(ErrorKind.Conflict);
     }
 
+    // --- Import ---
+
+    [Fact]
+    public void Import_on_new_list_emits_ListCreated_then_ItemAddedToList_in_order()
+    {
+        var state = Given();
+        var result = When(
+            state,
+            new ImportList.Command("Imported", "https://example.com/list.txt", UserId, ListId, Now)
+            {
+                MatchedTitleIds = [TitleA, TitleB, TitleC],
+            }
+        );
+        result.IsError.Should().BeFalse();
+        result.Value.Should().HaveCount(4);
+        result.Value[0].Should().BeOfType<ListCreated>();
+        var added = result.Value.Skip(1).Cast<ItemAddedToList>().ToList();
+        added.Select(a => a.TitleId).Should().Equal(TitleA, TitleB, TitleC);
+        added.Select(a => a.Position).Should().Equal(1.0, 2.0, 3.0);
+    }
+
+    [Fact]
+    public void Import_with_repeated_title_emits_one_event_for_it()
+    {
+        var state = Given();
+        var result = When(
+            state,
+            new ImportList.Command("Imported", "https://example.com/list.txt", UserId, ListId, Now)
+            {
+                MatchedTitleIds = [TitleA, TitleB, TitleA],
+            }
+        );
+        result.IsError.Should().BeFalse();
+        var added = result.Value.OfType<ItemAddedToList>().ToList();
+        added.Count(a => a.TitleId == TitleA).Should().Be(1);
+    }
+
+    [Fact]
+    public void Import_with_repeated_title_has_no_position_gap()
+    {
+        var state = Given();
+        var result = When(
+            state,
+            new ImportList.Command("Imported", "https://example.com/list.txt", UserId, ListId, Now)
+            {
+                MatchedTitleIds = [TitleA, TitleB, TitleA, TitleC],
+            }
+        );
+        result.IsError.Should().BeFalse();
+        var added = result.Value.Skip(1).Cast<ItemAddedToList>().ToList();
+        added.Select(a => a.Position).Should().Equal(1.0, 2.0, 3.0);
+    }
+
+    [Fact]
+    public void Import_with_repeated_title_keeps_first_occurrence_order()
+    {
+        var state = Given();
+        var result = When(
+            state,
+            new ImportList.Command("Imported", "https://example.com/list.txt", UserId, ListId, Now)
+            {
+                MatchedTitleIds = [TitleB, TitleA, TitleB],
+            }
+        );
+        result.IsError.Should().BeFalse();
+        var added = result.Value.Skip(1).Cast<ItemAddedToList>().ToList();
+        added.Should().HaveCount(2);
+        added[0].TitleId.Should().Be(TitleB);
+        added[0].Position.Should().Be(1.0);
+        added[1].TitleId.Should().Be(TitleA);
+        added[1].Position.Should().Be(2.0);
+    }
+
+    [Fact]
+    public void Import_on_existing_list_returns_conflict_with_code()
+    {
+        var state = Given(new ListCreated(UserId, "Existing", null, ListVisibility.Private, Now));
+        var result = When(
+            state,
+            new ImportList.Command("Imported", "https://example.com/list.txt", UserId, ListId, Now)
+            {
+                MatchedTitleIds = [TitleA],
+            }
+        );
+        result.IsError.Should().BeTrue();
+        result.Error.Kind.Should().Be(ErrorKind.Conflict);
+        result.Error.Code.Should().Be("lists.already_exists");
+    }
+
     // --- Evolve ---
 
     [Fact]
