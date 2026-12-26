@@ -302,6 +302,188 @@ public sealed class ListImportIntegrationTests(WebAppFixture fixture) : IClassFi
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
+
+    [Fact]
+    public async Task Import_rejects_empty_name_with_400()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (client, _) = await CreateAuthenticatedClientAsync();
+        await using var server = new TextFileServer("Should not be read\n");
+
+        var response = await ImportAsync(client, "", server.Url);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await GetListsAsync(client)).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("not a url")]
+    [InlineData("/relative/titles.txt")]
+    [InlineData("ftp://example.com/titles.txt")]
+    [InlineData("")]
+    public async Task Import_rejects_url_that_is_not_absolute_http_or_https_with_400(string url)
+    {
+        var (client, _) = await CreateAuthenticatedClientAsync();
+        await using var server = new TextFileServer("Should not be read\n");
+
+        var response = await ImportAsync(client, "Invalid Url List", url);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await GetListsAsync(client)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Import_with_more_than_1000_lines_returns_422_and_creates_no_list()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (client, _) = await CreateAuthenticatedClientAsync();
+        var lines = Enumerable.Range(0, 1001).Select(i => $"Unknown Line {i}");
+        await using var server = new TextFileServer(string.Join("\n", lines) + "\n");
+
+        var response = await ImportAsync(client, "Too Many Lines", server.Url);
+
+        response.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        (await ReadProblemTitleAsync(response, ct)).Should().Be("lists.import_too_many_lines");
+        (await GetListsAsync(client)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Import_matching_more_than_500_titles_returns_422_and_creates_no_list()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (client, _) = await CreateAuthenticatedClientAsync();
+        var suffix = Guid.NewGuid().ToString("N");
+        var titleNames = Enumerable
+            .Range(0, 501)
+            .Select(i => $"Many Match {suffix} {i}")
+            .ToList();
+        await SeedTitlesAsync(titleNames);
+        await using var server = new TextFileServer(string.Join("\n", titleNames) + "\n");
+
+        var response = await ImportAsync(client, "Too Many Matches", server.Url);
+
+        response.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        (await ReadProblemTitleAsync(response, ct)).Should().Be("lists.import_too_many_matches");
+        (await GetListsAsync(client)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Import_empty_file_returns_200_with_zero_added_and_empty_list()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (client, _) = await CreateAuthenticatedClientAsync();
+        await using var server = new TextFileServer("");
+
+        var response = await ImportAsync(client, "Empty List", server.Url);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var result = await response.Content.ReadFromJsonAsync<ImportListDto>(JsonOptions, ct);
+        result.Should().NotBeNull();
+        result!.AddedCount.Should().Be(0);
+        result.UnmatchedLines.Should().BeEmpty();
+        var detail = await GetListAsync(client, result.ListId);
+        detail.Items.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Import_same_title_twice_adds_title_once()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (client, _) = await CreateAuthenticatedClientAsync();
+        var titleName = $"Duplicate Title {Guid.NewGuid():N}";
+        var titleId = await SeedTitleAsync(titleName);
+        await using var server = new TextFileServer($"{titleName}\n{titleName}\n");
+
+        var response = await ImportAsync(client, "Duplicate List", server.Url);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var result = await response.Content.ReadFromJsonAsync<ImportListDto>(JsonOptions, ct);
+        result.Should().NotBeNull();
+        result!.AddedCount.Should().Be(1);
+        var detail = await GetListAsync(client, result.ListId);
+        detail.Items.Should().ContainSingle();
+        detail.Items.Single().TitleId.Should().Be(titleId);
+    }
+
+    [Fact]
+    public async Task Import_file_server_404_returns_422_fetch_failed()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (client, _) = await CreateAuthenticatedClientAsync();
+        await using var server = new TextFileServer(
+            "",
+            statusCode: 404,
+            reasonPhrase: "Not Found"
+        );
+
+        var response = await ImportAsync(client, "Missing File", server.Url);
+
+        response.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        (await ReadProblemTitleAsync(response, ct)).Should().Be("lists.import_fetch_failed");
+        (await GetListsAsync(client)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Import_redirect_with_malformed_location_returns_422_fetch_failed()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (client, _) = await CreateAuthenticatedClientAsync();
+        await using var server = new TextFileServer(
+            "",
+            statusCode: 302,
+            reasonPhrase: "Found",
+            headers: [new KeyValuePair<string, string>("Location", "//[")]
+        );
+
+        var response = await ImportAsync(client, "Malformed Redirect", server.Url);
+
+        response.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        (await ReadProblemTitleAsync(response, ct)).Should().Be("lists.import_fetch_failed");
+    }
+
+    private async Task SeedTitlesAsync(IEnumerable<string> names)
+    {
+        using var scope = fixture.Factory.Services.CreateScope();
+        var catalogDb = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+        var titles = names
+            .Select(name => new Title
+            {
+                TitleId = Guid.NewGuid(),
+                ExternalId = $"import-{Guid.NewGuid():N}",
+                MediaType = MediaType.Film,
+                Name = name,
+                Year = 2020,
+                Overview = "A title seeded for list import tests.",
+            })
+            .ToList();
+        catalogDb.Titles.AddRange(titles);
+        await catalogDb.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
+    private static async Task<IReadOnlyList<GetUserLists.ListSummaryDto>> GetListsAsync(
+        HttpClient client
+    )
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var response = await client.GetAsync("/api/tracking/lists", ct);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var lists = await response.Content.ReadFromJsonAsync<
+            List<GetUserLists.ListSummaryDto>
+        >(JsonOptions, ct);
+        lists.Should().NotBeNull();
+        return lists!;
+    }
+
+    private static async Task<string> ReadProblemTitleAsync(
+        HttpResponseMessage response,
+        CancellationToken ct
+    )
+    {
+        var body = await response.Content.ReadAsStringAsync(ct);
+        using var document = JsonDocument.Parse(body);
+        document.RootElement.TryGetProperty("title", out var title).Should().BeTrue();
+        return title.GetString() ?? string.Empty;
+    }
 }
 
 internal sealed class TextFileServer : IAsyncDisposable
@@ -310,10 +492,21 @@ internal sealed class TextFileServer : IAsyncDisposable
     private readonly CancellationTokenSource cts = new();
     private readonly Task acceptLoop;
     private readonly string content;
+    private readonly int statusCode;
+    private readonly string reasonPhrase;
+    private readonly IReadOnlyList<KeyValuePair<string, string>> headers;
 
-    public TextFileServer(string content)
+    public TextFileServer(
+        string content,
+        int statusCode = 200,
+        string reasonPhrase = "OK",
+        IReadOnlyList<KeyValuePair<string, string>>? headers = null
+    )
     {
         this.content = content;
+        this.statusCode = statusCode;
+        this.reasonPhrase = reasonPhrase;
+        this.headers = headers ?? [];
         listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         acceptLoop = Task.Run(AcceptLoopAsync);
@@ -360,10 +553,16 @@ internal sealed class TextFileServer : IAsyncDisposable
                 while (await reader.ReadLineAsync() is { Length: > 0 }) { }
 
                 var body = Encoding.UTF8.GetBytes(content);
-                var headers = Encoding.ASCII.GetBytes(
-                    $"HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n"
-                );
-                await stream.WriteAsync(headers);
+                var head = new StringBuilder();
+                head.Append($"HTTP/1.1 {statusCode} {reasonPhrase}\r\n");
+                head.Append("Content-Type: text/plain; charset=utf-8\r\n");
+                head.Append($"Content-Length: {body.Length}\r\n");
+                head.Append("Connection: close\r\n");
+                foreach (var header in headers)
+                    head.Append($"{header.Key}: {header.Value}\r\n");
+                head.Append("\r\n");
+                var headerBytes = Encoding.ASCII.GetBytes(head.ToString());
+                await stream.WriteAsync(headerBytes);
                 await stream.WriteAsync(body);
                 await stream.FlushAsync();
             }
