@@ -130,7 +130,7 @@ function LibraryPage() {
           </h1>
           {items.length > 0 && (
             <p className="text-[0.8125rem] text-text-muted mt-0.5">
-              {items.length} titles
+              {filtered.length} {filtered.length === 1 ? 'title' : 'titles'}
             </p>
           )}
         </div>
