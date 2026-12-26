@@ -19,7 +19,8 @@ public sealed class ImportListOptions
 public sealed record ImportListDto(
     Guid ListId,
     int AddedCount,
-    IReadOnlyList<string> UnmatchedLines
+    IReadOnlyList<string> UnmatchedLines,
+    IReadOnlyList<string> AmbiguousLines
 );
 
 public static class ImportList
@@ -79,27 +80,26 @@ public static class ImportList
                 return linesResult.Error;
 
             var lines = linesResult.Value;
-            var lineNames = lines.Select(l => l.ToLowerInvariant()).Distinct().ToList();
+            var lineNames = await LowerLinesAsync(lines, ct);
+            var uniqueLineNames = lineNames.Distinct().ToList();
             var titles = await catalogDb
                 .Titles.AsNoTracking()
                 .Where(t =>
                     t.ParentTitleId == null
                     && t.MediaType != MediaType.Season
                     && t.MediaType != MediaType.Episode
-                    && lineNames.Contains(t.Name.ToLower())
+                    && uniqueLineNames.Contains(t.Name.ToLower())
                 )
-                .Select(t => new { t.TitleId, t.Name })
+                .Select(t => new { t.TitleId, LowerName = t.Name.ToLower() })
                 .ToListAsync(ct);
 
-            var titleIdsByName = new Dictionary<string, List<Guid>>(
-                StringComparer.OrdinalIgnoreCase
-            );
+            var titleIdsByName = new Dictionary<string, List<Guid>>(StringComparer.Ordinal);
             foreach (var title in titles)
             {
-                if (!titleIdsByName.TryGetValue(title.Name, out var ids))
+                if (!titleIdsByName.TryGetValue(title.LowerName, out var ids))
                 {
                     ids = [];
-                    titleIdsByName[title.Name] = ids;
+                    titleIdsByName[title.LowerName] = ids;
                 }
 
                 if (!ids.Contains(title.TitleId))
@@ -109,10 +109,20 @@ public static class ImportList
             var titleIds = new List<Guid>();
             var seenTitleIds = new HashSet<Guid>();
             var unmatchedLines = new List<string>();
+            var ambiguousLines = new List<string>();
 
-            foreach (var line in lines)
+            for (var i = 0; i < lines.Count; i++)
             {
-                if (titleIdsByName.TryGetValue(line, out var matches) && matches.Count == 1)
+                var line = lines[i];
+                if (!titleIdsByName.TryGetValue(lineNames[i], out var matches))
+                {
+                    unmatchedLines.Add(line);
+                }
+                else if (matches.Count > 1)
+                {
+                    ambiguousLines.Add(line);
+                }
+                else
                 {
                     var titleId = matches[0];
                     if (seenTitleIds.Add(titleId))
@@ -124,10 +134,6 @@ public static class ImportList
                                 "The list file matches too many titles."
                             );
                     }
-                }
-                else
-                {
-                    unmatchedLines.Add(line);
                 }
             }
 
@@ -141,9 +147,37 @@ public static class ImportList
                 );
 
             return result.Match<Result<ImportListDto>>(
-                _ => new ImportListDto(command.ListId, titleIds.Count, unmatchedLines),
+                _ => new ImportListDto(
+                    command.ListId,
+                    titleIds.Count,
+                    unmatchedLines,
+                    ambiguousLines
+                ),
                 error => error
             );
+        }
+
+        private sealed record LoweredLine(int Ordinal, string Name);
+
+        private async Task<List<string>> LowerLinesAsync(
+            IReadOnlyList<string> lines,
+            CancellationToken ct
+        )
+        {
+            if (lines.Count == 0)
+                return [];
+
+            var lowered = await catalogDb
+                .Database.SqlQueryRaw<LoweredLine>(
+                    """
+                    SELECT u.ordinal::int AS ordinal, lower(u.value) AS name
+                    FROM unnest({0}) WITH ORDINALITY AS u(value, ordinal)
+                    ORDER BY u.ordinal
+                    """,
+                    new object[] { lines.ToArray() }
+                )
+                .ToListAsync(ct);
+            return lowered.Select(l => l.Name).ToList();
         }
 
         private async Task<Result<IReadOnlyList<string>>> FetchLinesAsync(
