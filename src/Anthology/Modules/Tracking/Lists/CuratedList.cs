@@ -291,9 +291,14 @@ public static class CuratedList
         {
             new ListCreated(c.UserId, c.Name, null, ListVisibility.Private, c.At),
         };
+        var seen = new HashSet<Guid>();
         var position = 1.0;
         foreach (var titleId in c.MatchedTitleIds)
+        {
+            if (!seen.Add(titleId))
+                continue;
             events.Add(new ItemAddedToList(titleId, position++, c.At));
+        }
 
         return Result<IReadOnlyList<IDomainEvent>>.FromValue(events);
     }
