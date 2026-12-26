@@ -125,7 +125,7 @@ function LibraryPage() {
       {/* Header */}
       <div className="flex items-end justify-between mb-6">
         <div>
-          <h1 className="text-[1.5rem] font-semibold tracking-tight text-text-primary">
+          <h1 title="Library" className="text-[1.5rem] font-semibold tracking-tight text-text-primary">
             Library
           </h1>
           {items.length > 0 && (
