@@ -486,9 +486,18 @@ public sealed class ListDescriptionImportTests(WebAppFixture fixture) : IClassFi
     public async Task Import_decodes_utf16le_bom_without_charset()
     {
         var ct = TestContext.Current.CancellationToken;
-        var content = new ByteArrayContent(
-            [0xFF, 0xFE, 0x63, 0x00, 0x61, 0x00, 0x66, 0x00, 0xE9, 0x00]
-        );
+        var content = new ByteArrayContent([
+            0xFF,
+            0xFE,
+            0x63,
+            0x00,
+            0x61,
+            0x00,
+            0x66,
+            0x00,
+            0xE9,
+            0x00,
+        ]);
         content.Headers.ContentType = new MediaTypeHeaderValue("text/plain");
         var handler = new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
@@ -512,10 +521,7 @@ public sealed class ListDescriptionImportTests(WebAppFixture fixture) : IClassFi
         var bytes = new List<byte> { 0xFF, 0xFE, 0x00, 0x00 };
         bytes.AddRange(Encoding.UTF32.GetBytes("café"));
         var content = new ByteArrayContent(bytes.ToArray());
-        content.Headers.ContentType = new MediaTypeHeaderValue("text/plain")
-        {
-            CharSet = "utf-8",
-        };
+        content.Headers.ContentType = new MediaTypeHeaderValue("text/plain") { CharSet = "utf-8" };
         var handler = new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = content,
@@ -535,12 +541,10 @@ public sealed class ListDescriptionImportTests(WebAppFixture fixture) : IClassFi
     public async Task Import_treats_malformed_redirect_location_as_unreadable()
     {
         var ct = TestContext.Current.CancellationToken;
-        var handler = new StubHttpHandler(_ =>
-            new HttpResponseMessage(HttpStatusCode.Found)
-            {
-                Headers = { Location = new Uri("//[", UriKind.Relative) },
-            }
-        );
+        var handler = new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.Found)
+        {
+            Headers = { Location = new Uri("//[", UriKind.Relative) },
+        });
         using var factory = CreateFactory(handler);
         var client = await AuthHelper.CreateAuthenticatedClientAsync(factory, ct);
         var list = await CreateListAsync(client, "Unchanged", ct);
