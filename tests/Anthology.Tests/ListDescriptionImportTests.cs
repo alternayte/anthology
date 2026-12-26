@@ -432,7 +432,7 @@ public sealed class ListDescriptionImportTests(WebAppFixture fixture) : IClassFi
     }
 
     [Fact]
-    public async Task Import_with_real_handler_rejects_private_host_and_unresolvable_host()
+    public async Task Import_rejects_private_host_and_unresolvable_host_before_request()
     {
         var ct = TestContext.Current.CancellationToken;
         var client = await AuthHelper.CreateAuthenticatedClientAsync(fixture.Factory, ct);
@@ -473,6 +473,19 @@ public sealed class ListDescriptionImportTests(WebAppFixture fixture) : IClassFi
 
         var exception = await act.Should().ThrowAsync<HttpRequestException>();
         exception.Which.ToString().Should().ContainEquivalentOf("non-public network address");
+    }
+
+    [Fact]
+    public async Task Real_connection_refuses_host_name_that_does_not_resolve()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var httpClientFactory = fixture.Factory.Services.GetRequiredService<IHttpClientFactory>();
+        using var client = httpClientFactory.CreateClient(ImportListDescription.HttpClientName);
+
+        var act = () => client.GetAsync("http://does-not-resolve.invalid/", ct);
+
+        var exception = await act.Should().ThrowAsync<HttpRequestException>();
+        exception.Which.Message.Should().Contain("Could not resolve the import url host.");
     }
 
     [Fact]
