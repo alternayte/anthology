@@ -5,10 +5,11 @@ identity:
     teamKey: FAC
 bootstrap:
   command: export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 && mise install &&
-    dotnet restore && (cd src/Anthology/ClientApp && npm ci --no-audit --no-fund
+    dotnet tool restore && dotnet restore && (cd src/Anthology/ClientApp && npm ci --no-audit --no-fund
     --ignore-scripts)
   keyFiles:
     - .factoree/mise.toml
+    - .config/dotnet-tools.json
     - Anthology.slnx
     - src/Anthology/Anthology.csproj
     - tests/Anthology.Tests/Anthology.Tests.csproj
@@ -29,6 +30,8 @@ bootstrap:
     - registry.npmjs.org
 verify:
   commands:
+    - name: format
+      run: DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 dotnet csharpier check .
     - name: build
       run: DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 dotnet build Anthology.slnx
     - name: test
