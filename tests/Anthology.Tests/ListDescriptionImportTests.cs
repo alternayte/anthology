@@ -482,6 +482,97 @@ public sealed class ListDescriptionImportTests(WebAppFixture fixture) : IClassFi
         detail.Description.Should().Be("Unchanged");
     }
 
+    [Fact]
+    public async Task Import_decodes_utf16le_bom_without_charset()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var content = new ByteArrayContent(
+            [0xFF, 0xFE, 0x63, 0x00, 0x61, 0x00, 0x66, 0x00, 0xE9, 0x00]
+        );
+        content.Headers.ContentType = new MediaTypeHeaderValue("text/plain");
+        var handler = new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = content,
+        });
+        using var factory = CreateFactory(handler);
+        var client = await AuthHelper.CreateAuthenticatedClientAsync(factory, ct);
+        var list = await CreateListAsync(client, null, ct);
+
+        var response = await ImportAsync(client, list.ListId, PublicUrl, ct);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var updated = await response.Content.ReadFromJsonAsync<CuratedListDto>(JsonOptions, ct);
+        updated!.Description.Should().Be("café");
+    }
+
+    [Fact]
+    public async Task Import_prefers_utf32le_bom_over_content_type_charset()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var bytes = new List<byte> { 0xFF, 0xFE, 0x00, 0x00 };
+        bytes.AddRange(Encoding.UTF32.GetBytes("café"));
+        var content = new ByteArrayContent(bytes.ToArray());
+        content.Headers.ContentType = new MediaTypeHeaderValue("text/plain")
+        {
+            CharSet = "utf-8",
+        };
+        var handler = new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = content,
+        });
+        using var factory = CreateFactory(handler);
+        var client = await AuthHelper.CreateAuthenticatedClientAsync(factory, ct);
+        var list = await CreateListAsync(client, null, ct);
+
+        var response = await ImportAsync(client, list.ListId, PublicUrl, ct);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var updated = await response.Content.ReadFromJsonAsync<CuratedListDto>(JsonOptions, ct);
+        updated!.Description.Should().Be("café");
+    }
+
+    [Fact]
+    public async Task Import_treats_malformed_redirect_location_as_unreadable()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var handler = new StubHttpHandler(_ =>
+            new HttpResponseMessage(HttpStatusCode.Found)
+            {
+                Headers = { Location = new Uri("//[", UriKind.Relative) },
+            }
+        );
+        using var factory = CreateFactory(handler);
+        var client = await AuthHelper.CreateAuthenticatedClientAsync(factory, ct);
+        var list = await CreateListAsync(client, "Unchanged", ct);
+
+        var response = await ImportAsync(client, list.ListId, PublicUrl, ct);
+
+        response.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        var detail = await GetListAsync(client, list.ListId, ct);
+        detail.Description.Should().Be("Unchanged");
+    }
+
+    [Fact]
+    public async Task Import_treats_unsupported_charset_as_unreadable_fallback()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var content = new StringContent("fallback text", Encoding.UTF8, "text/plain");
+        content.Headers.ContentType!.CharSet = "utf-7";
+        var handler = new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = content,
+        });
+        using var factory = CreateFactory(handler);
+        var client = await AuthHelper.CreateAuthenticatedClientAsync(factory, ct);
+        var list = await CreateListAsync(client, null, ct);
+
+        var response = await ImportAsync(client, list.ListId, PublicUrl, ct);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var updated = await response.Content.ReadFromJsonAsync<CuratedListDto>(JsonOptions, ct);
+        updated!.Description.Should().Be("fallback text");
+    }
+
     [Theory]
     [InlineData("64:ff9b::7f00:1", false)]
     [InlineData("::ffff:0:7f00:1", false)]

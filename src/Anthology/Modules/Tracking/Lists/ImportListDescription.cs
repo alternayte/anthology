@@ -87,10 +87,17 @@ public static class ImportListDescription
 
                     if (IsRedirect(response.StatusCode))
                     {
-                        if (hop == MaxRedirects || response.Headers.Location is null)
+                        if (
+                            hop == MaxRedirects
+                            || response.Headers.Location is null
+                            || !Uri.TryCreate(
+                                currentUri,
+                                response.Headers.Location,
+                                out var nextUri
+                            )
+                        )
                             return Unreadable();
 
-                        var nextUri = new Uri(currentUri, response.Headers.Location);
                         if (
                             nextUri.Scheme != Uri.UriSchemeHttp
                             && nextUri.Scheme != Uri.UriSchemeHttps
@@ -244,12 +251,52 @@ public static class ImportListDescription
             if (total > MaxResponseBytes)
                 return null;
 
-            var encoding = ResolveEncoding(content.Headers.ContentType?.CharSet);
-            var text = encoding.GetString(buffer, 0, total);
+            var (encoding, offset) = ResolveEncoding(
+                buffer,
+                total,
+                content.Headers.ContentType?.CharSet
+            );
+            var text = encoding.GetString(buffer, offset, total - offset);
             return text.Length > 0 && text[0] == '\uFEFF' ? text[1..] : text;
         }
 
-        private static Encoding ResolveEncoding(string? charset)
+        private static (Encoding Encoding, int Offset) ResolveEncoding(
+            byte[] buffer,
+            int length,
+            string? charset
+        )
+        {
+            if (
+                length >= 4
+                && buffer[0] == 0xFF
+                && buffer[1] == 0xFE
+                && buffer[2] == 0x00
+                && buffer[3] == 0x00
+            )
+                return (new UTF32Encoding(bigEndian: false, byteOrderMark: true), 4);
+
+            if (
+                length >= 4
+                && buffer[0] == 0x00
+                && buffer[1] == 0x00
+                && buffer[2] == 0xFE
+                && buffer[3] == 0xFF
+            )
+                return (new UTF32Encoding(bigEndian: true, byteOrderMark: true), 4);
+
+            if (length >= 3 && buffer[0] == 0xEF && buffer[1] == 0xBB && buffer[2] == 0xBF)
+                return (Encoding.UTF8, 3);
+
+            if (length >= 2 && buffer[0] == 0xFF && buffer[1] == 0xFE)
+                return (Encoding.Unicode, 2);
+
+            if (length >= 2 && buffer[0] == 0xFE && buffer[1] == 0xFF)
+                return (Encoding.BigEndianUnicode, 2);
+
+            return (ResolveCharsetEncoding(charset), 0);
+        }
+
+        private static Encoding ResolveCharsetEncoding(string? charset)
         {
             if (string.IsNullOrWhiteSpace(charset))
                 return Encoding.UTF8;
@@ -258,7 +305,7 @@ public static class ImportListDescription
             {
                 return Encoding.GetEncoding(charset.Trim('"'));
             }
-            catch (ArgumentException)
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
             {
                 return Encoding.UTF8;
             }
