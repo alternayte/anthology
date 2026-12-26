@@ -467,6 +467,7 @@ public static class ImportList
                 || (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31)
                 || (bytes[0] == 192 && bytes[1] == 0 && bytes[2] == 0)
                 || (bytes[0] == 192 && bytes[1] == 0 && bytes[2] == 2)
+                || (bytes[0] == 192 && bytes[1] == 88 && bytes[2] == 99)
                 || (bytes[0] == 192 && bytes[1] == 168)
                 || (bytes[0] == 198 && (bytes[1] == 18 || bytes[1] == 19))
                 || (bytes[0] == 198 && bytes[1] == 51 && bytes[2] == 100)
@@ -508,6 +509,35 @@ public static class ImportList
             if (bytes[0] == 0x20 && bytes[1] == 0x02)
                 return true;
             if (bytes[0] == 0x20 && bytes[1] == 0x01 && bytes[2] == 0x00 && bytes[3] == 0x00)
+                return true;
+            if (
+                bytes[0] == 0x20
+                && bytes[1] == 0x01
+                && bytes[2] == 0x00
+                && bytes[3] == 0x02
+                && bytes[4] == 0x00
+                && bytes[5] == 0x00
+            )
+                return true;
+            if (
+                bytes[0] == 0x20
+                && bytes[1] == 0x01
+                && bytes[2] == 0x00
+                && ((bytes[3] & 0xF0) == 0x10 || (bytes[3] & 0xF0) == 0x20)
+            )
+                return true;
+            if (bytes[0] == 0x3F && bytes[1] == 0xFF && (bytes[2] & 0xF0) == 0x00)
+                return true;
+            if (
+                bytes[0] == 0x01
+                && bytes[1] == 0x00
+                && bytes[2] == 0x00
+                && bytes[3] == 0x00
+                && bytes[4] == 0x00
+                && bytes[5] == 0x00
+                && bytes[6] == 0x00
+                && bytes[7] == 0x00
+            )
                 return true;
             if (
                 bytes[0] == 0
