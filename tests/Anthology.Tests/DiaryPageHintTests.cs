@@ -7,6 +7,7 @@ namespace Anthology.Tests;
 public class DiaryPageHintTests
 {
     private const string HintText = "Each entry is one title that you finished.";
+    private const string AddEntryHintText = "Add an entry from the page of a title.";
 
     [Fact]
     public void Diary_page_renders_hint_under_heading_outside_empty_state()
@@ -42,6 +43,80 @@ public class DiaryPageHintTests
                 emptyStateIndex,
                 "the hint should be rendered outside the empty-state conditional"
             );
+    }
+
+    [Fact]
+    public void Diary_page_renders_add_entry_hint_beneath_existing_hint_with_same_text_style()
+    {
+        var source = File.ReadAllText(FindDiaryPagePath());
+
+        var firstHintMatch = Regex.Match(
+            source,
+            $@"<p\b([^>]*)>\s*{Regex.Escape(HintText)}\s*</p>"
+        );
+        firstHintMatch
+            .Success.Should()
+            .BeTrue("the diary page should render the existing hint line");
+
+        var addEntryHintMatch = Regex.Match(
+            source,
+            $@"<p\b([^>]*)>\s*{Regex.Escape(AddEntryHintText)}\s*</p>"
+        );
+        addEntryHintMatch
+            .Success.Should()
+            .BeTrue("the diary page should render the add-entry hint line");
+
+        addEntryHintMatch
+            .Index.Should()
+            .BeGreaterThan(
+                firstHintMatch.Index,
+                "the add-entry hint should appear beneath the existing hint"
+            );
+
+        var betweenHints = source[
+            (firstHintMatch.Index + firstHintMatch.Length)..addEntryHintMatch.Index
+        ];
+        betweenHints
+            .Should()
+            .MatchRegex(
+                @"^\s*$",
+                "the add-entry hint should appear directly beneath the existing hint"
+            );
+
+        var addEntryStyles = ExtractTextStyleClasses(addEntryHintMatch.Groups[1].Value);
+        addEntryStyles
+            .Should()
+            .Be(
+                ExtractTextStyleClasses(firstHintMatch.Groups[1].Value),
+                "the add-entry hint should use the same text style as the line above it"
+            );
+        addEntryStyles.Should().Contain("text-[0.8125rem]").And.Contain("text-text-muted");
+
+        var emptyStateIndex = source.IndexOf(
+            "!isLoading && entries.length === 0",
+            StringComparison.Ordinal
+        );
+        emptyStateIndex.Should().BeGreaterThan(0, "the empty state conditional should exist");
+        addEntryHintMatch
+            .Index.Should()
+            .BeLessThan(
+                emptyStateIndex,
+                "the add-entry hint should be rendered outside the empty-state conditional"
+            );
+    }
+
+    private static string ExtractTextStyleClasses(string paragraphAttributes)
+    {
+        var match = Regex.Match(paragraphAttributes, "className=\"([^\"]*)\"");
+        match.Success.Should().BeTrue("the hint line should have a className");
+
+        return string.Join(
+            " ",
+            match
+                .Groups[1]
+                .Value.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Where(c => c.StartsWith("text-", StringComparison.Ordinal))
+        );
     }
 
     private static string FindDiaryPagePath()
