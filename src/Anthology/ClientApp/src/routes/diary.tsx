@@ -64,8 +64,11 @@ function DiaryPage() {
       <p className="mt-1 text-[0.8125rem] text-text-muted">
         Each entry is one title that you finished.
       </p>
-      <p className="mt-0.5 mb-6 text-[0.8125rem] text-text-muted">
+      <p className="mt-0.5 text-[0.8125rem] text-text-muted">
         Add an entry from the page of a title.
+      </p>
+      <p className="mt-0.5 mb-6 text-[0.8125rem] text-text-muted">
+        Open the title to see its details.
       </p>
 
       {isLoading && (
