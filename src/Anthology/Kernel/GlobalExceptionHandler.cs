@@ -14,6 +14,7 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
         var (status, title) = exception switch
         {
             ConcurrencyException => (409, "Concurrency conflict"),
+            BadHttpRequestException badRequest => (badRequest.StatusCode, "Bad request"),
             _ => (500, "An unexpected error occurred"),
         };
 
