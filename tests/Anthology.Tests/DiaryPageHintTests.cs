@@ -83,11 +83,25 @@ public class DiaryPageHintTests
                 "the add-entry hint should appear directly beneath the existing hint"
             );
 
-        ExtractTextStyleClasses(addEntryHintMatch.Groups[1].Value)
+        var addEntryStyles = ExtractTextStyleClasses(addEntryHintMatch.Groups[1].Value);
+        addEntryStyles
             .Should()
             .Be(
                 ExtractTextStyleClasses(firstHintMatch.Groups[1].Value),
                 "the add-entry hint should use the same text style as the line above it"
+            );
+        addEntryStyles.Should().Contain("text-[0.8125rem]").And.Contain("text-text-muted");
+
+        var emptyStateIndex = source.IndexOf(
+            "!isLoading && entries.length === 0",
+            StringComparison.Ordinal
+        );
+        emptyStateIndex.Should().BeGreaterThan(0, "the empty state conditional should exist");
+        addEntryHintMatch
+            .Index.Should()
+            .BeLessThan(
+                emptyStateIndex,
+                "the add-entry hint should be rendered outside the empty-state conditional"
             );
     }
 
