@@ -60,7 +60,10 @@ function DiaryPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6">
-      <h1 className="text-[1.5rem] font-semibold tracking-tight text-text-primary mb-6">Diary</h1>
+      <h1 className="text-[1.5rem] font-semibold tracking-tight text-text-primary">Diary</h1>
+      <p className="mt-1 mb-6 text-[0.8125rem] text-text-muted">
+        Each entry is one title that you finished.
+      </p>
 
       {isLoading && (
         <div className="flex flex-col gap-2">
