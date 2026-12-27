@@ -14,11 +14,13 @@ public static class TrackingModule
     )
     {
         services.Configure<ImportListOptions>(configuration.GetSection(ImportListOptions.Section));
+        services.AddSingleton<IDnsResolver, SystemDnsResolver>();
         services
             .AddHttpClient(ImportList.HttpClientName)
             .ConfigurePrimaryHttpMessageHandler(sp =>
             {
                 var options = sp.GetRequiredService<IOptions<ImportListOptions>>().Value;
+                var dnsResolver = sp.GetRequiredService<IDnsResolver>();
                 var handler = new SocketsHttpHandler
                 {
                     AllowAutoRedirect = false,
@@ -38,7 +40,7 @@ public static class TrackingModule
                     }
                     else
                     {
-                        addresses = await Dns.GetHostAddressesAsync(host, ct);
+                        addresses = await dnsResolver.ResolveAsync(host, ct);
                     }
 
                     if (addresses.Length == 0)
@@ -108,15 +110,17 @@ public static class TrackingModule
                     client.Timeout = TimeSpan.FromSeconds(10);
                 }
             )
-            .ConfigurePrimaryHttpMessageHandler(() =>
-                new SocketsHttpHandler
+            .ConfigurePrimaryHttpMessageHandler(sp =>
+            {
+                var dnsResolver = sp.GetRequiredService<IDnsResolver>();
+                return new SocketsHttpHandler
                 {
                     AllowAutoRedirect = false,
                     UseProxy = false,
                     UseCookies = false,
-                    ConnectCallback = ConnectPublicAsync,
-                }
-            );
+                    ConnectCallback = (context, ct) => ConnectPublicAsync(context, dnsResolver, ct),
+                };
+            });
 
         services.AddScoped<GetDiary.Handler>();
         services.AddScoped<GetLibrary.Handler>();
@@ -128,6 +132,7 @@ public static class TrackingModule
 
     private static async ValueTask<Stream> ConnectPublicAsync(
         SocketsHttpConnectionContext context,
+        IDnsResolver dnsResolver,
         CancellationToken ct
     )
     {
@@ -141,7 +146,7 @@ public static class TrackingModule
         {
             try
             {
-                addresses = await Dns.GetHostAddressesAsync(host, ct);
+                addresses = await dnsResolver.ResolveAsync(host, ct);
             }
             catch (Exception ex) when (ex is SocketException or ArgumentException)
             {

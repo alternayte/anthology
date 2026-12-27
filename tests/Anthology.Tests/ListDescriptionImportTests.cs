@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -10,6 +11,7 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
 
 namespace Anthology.Tests;
@@ -38,6 +40,15 @@ public sealed class ListDescriptionImportTests(WebAppFixture fixture) : IClassFi
                     services
                         .AddHttpClient(ImportListDescription.HttpClientName)
                         .ConfigureHttpClient(client => client.Timeout = timeout.Value);
+            })
+        );
+
+    private WebApplicationFactory<Program> CreateFactoryWithDns(IDnsResolver dnsResolver) =>
+        fixture.Factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IDnsResolver>();
+                services.AddSingleton(dnsResolver);
             })
         );
 
@@ -435,7 +446,14 @@ public sealed class ListDescriptionImportTests(WebAppFixture fixture) : IClassFi
     public async Task Import_rejects_private_host_and_unresolvable_host_before_request()
     {
         var ct = TestContext.Current.CancellationToken;
-        var client = await AuthHelper.CreateAuthenticatedClientAsync(fixture.Factory, ct);
+        using var factory = CreateFactoryWithDns(
+            new StubDnsResolver(host =>
+                host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+                    ? [IPAddress.Loopback]
+                    : throw new SocketException((int)SocketError.HostNotFound)
+            )
+        );
+        var client = await AuthHelper.CreateAuthenticatedClientAsync(factory, ct);
         var list = await CreateListAsync(client, "Unchanged", ct);
 
         var privateHost = await ImportAsync(
@@ -466,7 +484,10 @@ public sealed class ListDescriptionImportTests(WebAppFixture fixture) : IClassFi
     public async Task Real_connection_refuses_host_that_resolves_to_private_address()
     {
         var ct = TestContext.Current.CancellationToken;
-        var httpClientFactory = fixture.Factory.Services.GetRequiredService<IHttpClientFactory>();
+        using var factory = CreateFactoryWithDns(
+            new StubDnsResolver(_ => new[] { IPAddress.Loopback })
+        );
+        var httpClientFactory = factory.Services.GetRequiredService<IHttpClientFactory>();
         using var client = httpClientFactory.CreateClient(ImportListDescription.HttpClientName);
 
         var act = () => client.GetAsync("http://localhost:9/description.txt", ct);
@@ -479,7 +500,10 @@ public sealed class ListDescriptionImportTests(WebAppFixture fixture) : IClassFi
     public async Task Real_connection_refuses_host_name_that_does_not_resolve()
     {
         var ct = TestContext.Current.CancellationToken;
-        var httpClientFactory = fixture.Factory.Services.GetRequiredService<IHttpClientFactory>();
+        using var factory = CreateFactoryWithDns(
+            new StubDnsResolver(_ => throw new SocketException((int)SocketError.HostNotFound))
+        );
+        var httpClientFactory = factory.Services.GetRequiredService<IHttpClientFactory>();
         using var client = httpClientFactory.CreateClient(ImportListDescription.HttpClientName);
 
         var act = () => client.GetAsync("http://does-not-resolve.invalid/", ct);
@@ -848,6 +872,21 @@ public sealed class ListDescriptionImportTests(WebAppFixture fixture) : IClassFi
 
         public override void Write(byte[] buffer, int offset, int count) =>
             throw new NotSupportedException();
+    }
+
+    private sealed class StubDnsResolver(Func<string, IPAddress[]> resolve) : IDnsResolver
+    {
+        public Task<IPAddress[]> ResolveAsync(string host, CancellationToken ct)
+        {
+            try
+            {
+                return Task.FromResult(resolve(host));
+            }
+            catch (Exception ex)
+            {
+                return Task.FromException<IPAddress[]>(ex);
+            }
+        }
     }
 
     private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> respond)
