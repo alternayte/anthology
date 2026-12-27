@@ -189,6 +189,8 @@ public static class CuratedList
     {
         if (state.Version == 0)
             return Error.NotFound("lists.not_found", "List not found.");
+        if (state.UserId != c.UserId)
+            return Error.NotFound("lists.not_found", "List not found.");
         if (state.IsDeleted)
             return Error.Conflict("lists.deleted", "List has been deleted.");
 
@@ -230,6 +232,8 @@ public static class CuratedList
     {
         if (state.Version == 0)
             return Error.NotFound("lists.not_found", "List not found.");
+        if (state.UserId != c.UserId)
+            return Error.NotFound("lists.not_found", "List not found.");
         if (state.IsDeleted)
             return Error.Conflict("lists.already_deleted", "List is already deleted.");
 
@@ -242,6 +246,8 @@ public static class CuratedList
     )
     {
         if (state.Version == 0)
+            return Error.NotFound("lists.not_found", "List not found.");
+        if (state.UserId != c.UserId)
             return Error.NotFound("lists.not_found", "List not found.");
         if (state.IsDeleted)
             return Error.Conflict("lists.deleted", "List has been deleted.");
@@ -259,6 +265,8 @@ public static class CuratedList
     {
         if (state.Version == 0)
             return Error.NotFound("lists.not_found", "List not found.");
+        if (state.UserId != c.UserId)
+            return Error.NotFound("lists.not_found", "List not found.");
         if (state.IsDeleted)
             return Error.Conflict("lists.deleted", "List has been deleted.");
         if (!state.Items.ContainsKey(c.TitleId))
@@ -273,6 +281,8 @@ public static class CuratedList
     )
     {
         if (state.Version == 0)
+            return Error.NotFound("lists.not_found", "List not found.");
+        if (state.UserId != c.UserId)
             return Error.NotFound("lists.not_found", "List not found.");
         if (state.IsDeleted)
             return Error.Conflict("lists.deleted", "List has been deleted.");
