@@ -399,4 +399,64 @@ public sealed class ListOwnershipTests(WebAppFixture fixture) : IClassFixture<We
         after.UserId.Should().Be(before.UserId);
         after.Items.Should().BeEquivalentTo(before.Items);
     }
+
+    [Fact]
+    public async Task Owner_update_returns_200_and_sets_new_name()
+    {
+        var (clientA, _) = await CreateAuthenticatedClientAsync();
+        var list = await CreateListAsync(
+            clientA,
+            "Original List",
+            "Original description",
+            ListVisibility.Private
+        );
+
+        var response = await SendUpdateAsync(
+            clientA,
+            list.ListId,
+            "Renamed List",
+            "Updated description",
+            "PublicByLink"
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var after = await GetListAsync(clientA, list.ListId);
+        after.Name.Should().Be("Renamed List");
+        after.Description.Should().Be("Updated description");
+        after.Visibility.Should().Be(ListVisibility.PublicByLink);
+    }
+
+    [Fact]
+    public async Task Owner_remove_item_returns_200_and_removes_title()
+    {
+        var (clientA, _) = await CreateAuthenticatedClientAsync();
+        var titleA = await SeedTitleAsync($"Owner remove A {Guid.NewGuid():N}");
+        var titleB = await SeedTitleAsync($"Owner remove B {Guid.NewGuid():N}");
+        var list = await CreateListAsync(clientA, "Owner List", null, ListVisibility.Private);
+        await AddItemAsync(clientA, list.ListId, titleA);
+        await AddItemAsync(clientA, list.ListId, titleB);
+
+        var response = await SendRemoveItemAsync(clientA, list.ListId, titleA);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var after = await GetListAsync(clientA, list.ListId);
+        after.Items.Select(i => i.TitleId).Should().Equal(titleB);
+    }
+
+    [Fact]
+    public async Task Owner_reorder_item_returns_200_and_changes_order()
+    {
+        var (clientA, _) = await CreateAuthenticatedClientAsync();
+        var titleA = await SeedTitleAsync($"Owner reorder A {Guid.NewGuid():N}");
+        var titleB = await SeedTitleAsync($"Owner reorder B {Guid.NewGuid():N}");
+        var list = await CreateListAsync(clientA, "Owner List", null, ListVisibility.Private);
+        await AddItemAsync(clientA, list.ListId, titleA);
+        await AddItemAsync(clientA, list.ListId, titleB);
+
+        var response = await SendReorderItemAsync(clientA, list.ListId, titleA, titleB);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var after = await GetListAsync(clientA, list.ListId);
+        after.Items.Select(i => i.TitleId).Should().Equal(titleB, titleA);
+    }
 }
