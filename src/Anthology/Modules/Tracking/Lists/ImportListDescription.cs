@@ -34,7 +34,8 @@ public static class ImportListDescription
     public sealed class Handler(
         IEventStore store,
         IHttpClientFactory httpClientFactory,
-        TrackingDbContext db
+        TrackingDbContext db,
+        IDnsResolver dnsResolver
     ) : ICommandHandler<Command, Result<CuratedListDto>>
     {
         static Handler()
@@ -72,7 +73,13 @@ public static class ImportListDescription
                 var currentUri = uri;
                 for (var hop = 0; hop <= MaxRedirects; hop++)
                 {
-                    if (!await ResolvesToPublicAddressesAsync(currentUri.DnsSafeHost, token))
+                    if (
+                        !await ResolvesToPublicAddressesAsync(
+                            currentUri.DnsSafeHost,
+                            token,
+                            dnsResolver
+                        )
+                    )
                         return Unreadable();
 
                     using var response = await client.GetAsync(
@@ -147,7 +154,8 @@ public static class ImportListDescription
 
         internal static async Task<bool> ResolvesToPublicAddressesAsync(
             string host,
-            CancellationToken ct
+            CancellationToken ct,
+            IDnsResolver? dnsResolver = null
         )
         {
             if (IPAddress.TryParse(host, out var literal))
@@ -156,7 +164,7 @@ public static class ImportListDescription
             IPAddress[] addresses;
             try
             {
-                addresses = await Dns.GetHostAddressesAsync(host, ct);
+                addresses = await (dnsResolver ?? new SystemDnsResolver()).ResolveAsync(host, ct);
             }
             catch (SocketException)
             {
