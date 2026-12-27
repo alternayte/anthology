@@ -94,6 +94,7 @@ function DiaryPage() {
         >
           <p className="text-text-secondary text-[0.9375rem] font-medium mb-1">No diary entries yet</p>
           <p className="text-text-muted text-[0.8125rem]">Your activity will appear here as you track media.</p>
+          <p className="text-text-muted text-[0.8125rem]">Search for a title to start.</p>
         </motion.div>
       )}
 
