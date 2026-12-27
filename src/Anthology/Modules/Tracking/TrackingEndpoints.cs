@@ -15,6 +15,8 @@ public sealed record AddItemToListRequest(Guid TitleId);
 
 public sealed record ImportListRequest(string Name, string Url);
 
+public sealed record CopyListRequest(string Name);
+
 public sealed record ReorderItemRequest(Guid? AfterTitleId);
 
 public sealed record ImportListDescriptionRequest(string? Url);
@@ -271,6 +273,33 @@ public static class TrackingEndpoints
             .RequireAuthorization()
             .WithName("importList")
             .Produces<ImportListDto>();
+
+        lists
+            .MapPost(
+                "/{listId:guid}/copy",
+                async (
+                    Guid listId,
+                    CopyListRequest request,
+                    ClaimsPrincipal user,
+                    ICommandHandler<CopyList.Command, Result<CuratedListDto>> handler,
+                    CancellationToken ct
+                ) =>
+                    (
+                        await handler.Handle(
+                            new CopyList.Command(
+                                request.Name,
+                                user.UserId(),
+                                listId,
+                                Guid.NewGuid(),
+                                DateTimeOffset.UtcNow
+                            ),
+                            ct
+                        )
+                    ).ToHttpResult()
+            )
+            .RequireAuthorization()
+            .WithName("copyList")
+            .Produces<CuratedListDto>();
 
         lists
             .MapPut(

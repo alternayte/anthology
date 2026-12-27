@@ -99,6 +99,7 @@ public static class CuratedList
         command switch
         {
             CreateList.Command c => HandleCreate(state, c),
+            CopyList.Command c => HandleCopy(state, c),
             UpdateList.Command c => HandleUpdate(state, c),
             ImportListDescription.Command c => HandleImportDescription(state, c),
             DeleteList.Command c => HandleDelete(state, c),
@@ -157,6 +158,29 @@ public static class CuratedList
         state.Version > 0
             ? Error.Conflict("lists.already_exists", "List already exists.")
             : Ok(new ListCreated(c.UserId, c.Name, c.Description, c.Visibility, c.At));
+
+    private static Result<IReadOnlyList<IDomainEvent>> HandleCopy(
+        CuratedListState state,
+        CopyList.Command c
+    )
+    {
+        if (state.Version == 0)
+            return Error.NotFound("lists.not_found", "List not found.");
+        if (state.IsDeleted)
+            return Error.NotFound("lists.not_found", "List not found.");
+        if (state.Visibility == ListVisibility.Private && state.UserId != c.UserId)
+            return Error.NotFound("lists.not_found", "List not found.");
+
+        var events = new List<IDomainEvent>
+        {
+            new ListCreated(c.UserId, c.Name, state.Description, ListVisibility.Private, c.At),
+        };
+        var position = 1.0;
+        foreach (var titleId in state.Items.OrderBy(kv => kv.Value).Select(kv => kv.Key))
+            events.Add(new ItemAddedToList(titleId, position++, c.At));
+
+        return Result<IReadOnlyList<IDomainEvent>>.FromValue(events);
+    }
 
     private static Result<IReadOnlyList<IDomainEvent>> HandleUpdate(
         CuratedListState state,
