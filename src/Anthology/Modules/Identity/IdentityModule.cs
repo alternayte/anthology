@@ -79,6 +79,14 @@ public static class IdentityModule
                 "/login",
                 async (LoginRequest request, SignInManager<ApplicationUser> signInManager) =>
                 {
+                    var errors = new Dictionary<string, string[]>();
+                    if (string.IsNullOrWhiteSpace(request.Email))
+                        errors["email"] = ["Email is required."];
+                    if (string.IsNullOrWhiteSpace(request.Password))
+                        errors["password"] = ["Password is required."];
+                    if (errors.Count > 0)
+                        return Results.ValidationProblem(errors);
+
                     var result = await signInManager.PasswordSignInAsync(
                         request.Email,
                         request.Password,
