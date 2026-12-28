@@ -9,6 +9,9 @@ public class DiaryPageHintTests
     private const string HintText = "Each entry is one title that you finished.";
     private const string AddEntryHintText = "Add an entry from the page of a title.";
     private const string OpenTitleHintText = "Open the title to see its details.";
+    private const string EmptyStateActivityText =
+        "Your activity will appear here as you track media.";
+    private const string EmptyStateSearchText = "Search for a title to start.";
 
     [Fact]
     public void Diary_page_renders_hint_under_heading_outside_empty_state()
@@ -163,6 +166,77 @@ public class DiaryPageHintTests
             .BeLessThan(
                 emptyStateIndex,
                 "the open-title hint should be rendered outside the empty-state conditional"
+            );
+    }
+
+    [Fact]
+    public void Diary_page_empty_state_renders_search_hint_beneath_activity_line_with_same_text_style()
+    {
+        var source = File.ReadAllText(FindDiaryPagePath());
+
+        var activityMatch = Regex.Match(
+            source,
+            $@"<p\b([^>]*)>\s*{Regex.Escape(EmptyStateActivityText)}\s*</p>"
+        );
+        activityMatch
+            .Success.Should()
+            .BeTrue("the diary page should render the empty-state activity line");
+
+        var searchMatch = Regex.Match(
+            source,
+            $@"<p\b([^>]*)>\s*{Regex.Escape(EmptyStateSearchText)}\s*</p>"
+        );
+        searchMatch
+            .Success.Should()
+            .BeTrue("the diary page should render the empty-state search hint line");
+
+        searchMatch
+            .Index.Should()
+            .BeGreaterThan(
+                activityMatch.Index,
+                "the search hint should appear beneath the activity line"
+            );
+
+        var betweenLines = source[(activityMatch.Index + activityMatch.Length)..searchMatch.Index];
+        betweenLines
+            .Should()
+            .MatchRegex(
+                @"^\s*$",
+                "the search hint should appear directly beneath the activity line"
+            );
+
+        var searchStyles = ExtractTextStyleClasses(searchMatch.Groups[1].Value);
+        searchStyles
+            .Should()
+            .Be(
+                ExtractTextStyleClasses(activityMatch.Groups[1].Value),
+                "the search hint should use the same text style as the line above it"
+            );
+        searchStyles.Should().Contain("text-[0.8125rem]").And.Contain("text-text-muted");
+
+        var emptyStateIndex = source.IndexOf(
+            "!isLoading && entries.length === 0",
+            StringComparison.Ordinal
+        );
+        emptyStateIndex.Should().BeGreaterThan(0, "the empty state conditional should exist");
+        var emptyStateEnd = source.IndexOf(")}", emptyStateIndex, StringComparison.Ordinal);
+        emptyStateEnd
+            .Should()
+            .BeGreaterThan(
+                emptyStateIndex,
+                "the empty-state conditional should have a closing delimiter"
+            );
+        searchMatch
+            .Index.Should()
+            .BeGreaterThan(
+                emptyStateIndex,
+                "the search hint should be rendered inside the empty-state conditional"
+            );
+        searchMatch
+            .Index.Should()
+            .BeLessThan(
+                emptyStateEnd,
+                "the search hint should be rendered inside the empty-state conditional"
             );
     }
 
