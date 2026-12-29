@@ -58,6 +58,14 @@ public static class IdentityModule
                 "/register",
                 async (RegisterRequest request, UserManager<ApplicationUser> userManager) =>
                 {
+                    var errors = new Dictionary<string, string[]>();
+                    if (string.IsNullOrWhiteSpace(request.Email))
+                        errors["email"] = ["Email is required."];
+                    if (string.IsNullOrWhiteSpace(request.Password))
+                        errors["password"] = ["Password is required."];
+                    if (errors.Count > 0)
+                        return Results.ValidationProblem(errors);
+
                     var user = new ApplicationUser
                     {
                         UserName = request.Email,
