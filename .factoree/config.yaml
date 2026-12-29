@@ -5,10 +5,17 @@ identity:
     teamKey: FAC
 bootstrap:
   command: export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 && mise install &&
-    dotnet tool restore && dotnet restore && (cd src/Anthology/ClientApp && npm ci --no-audit --no-fund
-    --ignore-scripts)
+    dotnet tool restore && dotnet tool restore --tool-manifest
+    .factoree/.config/dotnet-tools.json && (docker image inspect
+    testcontainers/ryuk:0.14.0@sha256:7c1a8a9a47c780ed0f983770a662f80deb115d95cce3e2daa3d12115b8cd28f0
+    >/dev/null 2>&1 || docker pull
+    testcontainers/ryuk:0.14.0@sha256:7c1a8a9a47c780ed0f983770a662f80deb115d95cce3e2daa3d12115b8cd28f0)
+    && (docker image inspect pgvector/pgvector:pg17 >/dev/null 2>&1 || docker
+    pull pgvector/pgvector:pg17) && dotnet restore && (cd
+    src/Anthology/ClientApp && npm ci --no-audit --no-fund --ignore-scripts)
   keyFiles:
     - .factoree/mise.toml
+    - .factoree/.config/dotnet-tools.json
     - .config/dotnet-tools.json
     - Anthology.slnx
     - src/Anthology/Anthology.csproj
@@ -16,18 +23,87 @@ bootstrap:
     - src/Anthology/ClientApp/package.json
     - src/Anthology/ClientApp/package-lock.json
   allowedDomains:
+    - "*.data.mcr.microsoft.com"
+    - "*.quay.io"
+    - aka.ms
+    - api.adoptium.net
     - api.nuget.org
+    - astral.sh
     - auth.docker.io
+    - binaries.prisma.sh
     - builds.dotnet.microsoft.com
+    - bun.sh
+    - cache-redirector.jetbrains.com
+    - cache.ruby-lang.org
+    - cdn.azul.com
+    - cdn.functions.azure.com
+    - cdn.playwright.dev
     - ci.dot.net
+    - codeload.github.com
+    - conda.anaconda.org
+    - corretto.aws
+    - crates.io
+    - deno.land
+    - dl.deno.land
+    - dl.google.com
     - dot.net
+    - dotnetcli.azureedge.net
+    - dotnetcli.blob.core.windows.net
+    - download.cypress.io
+    - download.java.net
+    - download.jetbrains.com
+    - download.visualstudio.microsoft.com
+    - downloads.gradle.org
+    - files.pythonhosted.org
+    - gcr.io
+    - getcomposer.org
+    - ghcr.io
     - github.com
+    - globalcdn.nuget.org
+    - go.dev
+    - golang.org
+    - index.crates.io
+    - index.rubygems.org
+    - install.python-poetry.org
+    - jsr.io
+    - maven.google.com
+    - mcr.microsoft.com
+    - mise-java.jdx.dev
     - mise-versions.jdx.dev
     - mise.jdx.dev
     - nodejs.org
+    - npm.jsr.io
+    - objects.githubusercontent.com
+    - pkg-containers.githubusercontent.com
+    - playwright.azureedge.net
+    - playwright.download.prss.microsoft.com
+    - plugins-artifacts.gradle.org
+    - plugins.gradle.org
+    - production.cloudflare.docker.com
     - production.cloudfront.docker.com
+    - proxy.golang.org
+    - public.ecr.aws
+    - pypi.org
+    - quay.io
+    - raw.githubusercontent.com
     - registry-1.docker.io
     - registry.npmjs.org
+    - registry.yarnpkg.com
+    - release-assets.githubusercontent.com
+    - releases.astral.sh
+    - repo.anaconda.com
+    - repo.maven.apache.org
+    - repo.packagist.org
+    - repo.yarnpkg.com
+    - repo1.maven.org
+    - rubygems.org
+    - services.gradle.org
+    - sh.rustup.rs
+    - static.crates.io
+    - static.rust-lang.org
+    - sum.golang.org
+    - tuf-repo-cdn.sigstore.dev
+    - vuln.go.dev
 verify:
   commands:
     - name: format
@@ -38,16 +114,30 @@ verify:
       run: DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 dotnet test Anthology.slnx
     - name: web
       run: cd src/Anthology/ClientApp && npm run generate && npx vite build
-agents:
-  implementer: opencode
-  validator: opencode
-  reviewer: opencode
+  coverage:
+    run: DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 dotnet build Anthology.slnx &&
+      mkdir -p TestResults && DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 dotnet
+      "$HOME/.nuget/packages/dotnet-coverage/18.12.0/tools/net8.0/any/dotnet-coverage.dll"
+      collect "dotnet test Anthology.slnx --no-build" -f cobertura -o
+      TestResults/coverage.cobertura.xml -if "**/Anthology.dll"
+    report: TestResults/coverage.cobertura.xml
+  testReport:
+    run: DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 dotnet test Anthology.slnx --logger
+      "trx;LogFileName=test-report.trx" --results-directory TestResults
+    report: TestResults/test-report.trx
+probes:
+  db:
+    run: docker compose -f docker-compose.yml -f .factoree/compose.yaml exec -T
+      postgres psql -U anthology -d anthology -At -c "$FACTOREE_PROBE_INPUT"
+    description: Runs one SQL query from FACTOREE_PROBE_INPUT on the postgres
+      service (anthology PostgreSQL database) and prints each row on a line,
+      columns split by |.
 services:
   compose: docker-compose.yml
   profiles: []
   seed: ./.factoree/seed.sh
   waitTimeoutSeconds: 180
-docker: false
+docker: true
 preview:
   enabled: true
   command: ./.factoree/preview.sh
@@ -63,6 +153,11 @@ accounts:
       - { action: fill, selector: "#password", value: "{password}" }
       - { action: click, selector: "button[type=submit]" }
     check: { action: expectVisible, selector: "nav button" }
+context:
+  authority:
+    - README.md
+    - CLAUDE.md
+    - DESIGN.md
 sandbox:
   allowedDomains: []
 secrets:
