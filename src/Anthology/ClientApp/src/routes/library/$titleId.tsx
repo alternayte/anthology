@@ -21,14 +21,22 @@ import { queryClient } from '../../lib/query-client'
 import { cn, getErrorMessage } from '@/lib/utils'
 import { toast } from 'sonner'
 
+const titleIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function isValidTitleId(titleId: string): boolean {
+  return titleIdPattern.test(titleId)
+}
+
 export const Route = createFileRoute('/library/$titleId')({
   // the shared-element morph needs the hero poster rendered at navigation commit,
   // so the title query must be resolved before the route renders (errors fall
   // through to the component's not-found handling)
   loader: ({ params }) =>
-    queryClient
-      .ensureQueryData(getTitleOptions({ path: { titleId: params.titleId } }))
-      .catch(() => null),
+    isValidTitleId(params.titleId)
+      ? queryClient
+          .ensureQueryData(getTitleOptions({ path: { titleId: params.titleId } }))
+          .catch(() => null)
+      : null,
   component: ItemDetailPage,
 })
 
@@ -57,9 +65,11 @@ function ItemDetailPage() {
 
   const onError = (error: unknown) => toast.error(getErrorMessage(error))
 
+  const validTitleId = isValidTitleId(titleId)
+
   const { data: title, isLoading } = useQuery({
     ...getTitleOptions({ path: { titleId } }),
-    enabled: !!user,
+    enabled: !!user && validTitleId,
   })
 
   const { data: libraryData } = useQuery({
@@ -69,12 +79,12 @@ function ItemDetailPage() {
 
   const { data: similarTitles } = useQuery({
     ...getSimilarOptions({ path: { titleId } }),
-    enabled: !!user,
+    enabled: !!user && validTitleId,
   })
 
   const { data: creatorTitles } = useQuery({
     ...getCreatorTitlesOptions({ path: { titleId } }),
-    enabled: !!user,
+    enabled: !!user && validTitleId,
   })
 
   const libraryItem = libraryData?.items?.find((i) => i.titleId === titleId)
@@ -149,7 +159,7 @@ function ItemDetailPage() {
 
   if (isLoading) return <DetailSkeleton titleId={titleId} />
 
-  if (!title) {
+  if (!title || typeof title !== 'object') {
     return (
       <div className="mx-auto max-w-4xl px-4 py-20 flex flex-col items-center justify-center">
         <p className="text-text-secondary">Title not found</p>
@@ -201,6 +211,9 @@ function ItemDetailPage() {
       stillPath?: string | null
     }>
   }>) ?? []
+
+  const similar = Array.isArray(similarTitles) ? similarTitles : []
+  const creators = Array.isArray(creatorTitles) ? creatorTitles : []
 
   return (
     <div className="relative">
@@ -327,10 +340,10 @@ function ItemDetailPage() {
         )}
 
         {/* view-transition-names must be unique per page: hero owns the current title, Similar wins ties over Creators */}
-        <TitleRow titles={similarTitles ?? []} label="Similar" skipTransitionIds={new Set([titleId])} />
+        <TitleRow titles={similar} label="Similar" skipTransitionIds={new Set([titleId])} />
         <CreatorRow
-          titles={creatorTitles ?? []}
-          skipTransitionIds={new Set([titleId, ...(similarTitles ?? []).map((t) => t.titleId)])}
+          titles={creators}
+          skipTransitionIds={new Set([titleId, ...similar.map((t) => t.titleId)])}
         />
       </div>
     </div>
