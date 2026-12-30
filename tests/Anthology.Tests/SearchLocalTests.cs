@@ -96,4 +96,76 @@ public sealed class SearchLocalTests(WebAppFixture fixture) : IClassFixture<WebA
         results.Should().Contain(r => r.TitleId == book.TitleId);
         results.Should().NotContain(r => r.TitleId == film.TitleId);
     }
+
+    [Fact]
+    public async Task SearchLocal_treats_punctuation_as_token_separators()
+    {
+        using var scope = fixture.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+
+        var title = new Title
+        {
+            TitleId = Guid.NewGuid(),
+            ExternalId = $"local-search-{Guid.NewGuid():N}",
+            MediaType = MediaType.Film,
+            Name = "Rock & Roll",
+            Year = 1973,
+            Overview = "A story about rock and roll.",
+        };
+
+        db.Titles.Add(title);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new SearchLocal.Handler(db);
+        var results = await handler.Handle(
+            new SearchLocal.Query("rock & roll", null, null),
+            TestContext.Current.CancellationToken
+        );
+
+        results.Should().Contain(r => r.TitleId == title.TitleId);
+    }
+
+    [Fact]
+    public async Task SearchLocal_returns_titles_with_dotted_abbreviations()
+    {
+        using var scope = fixture.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+
+        var title = new Title
+        {
+            TitleId = Guid.NewGuid(),
+            ExternalId = $"local-search-{Guid.NewGuid():N}",
+            MediaType = MediaType.Film,
+            Name = "E.T. the Extra-Terrestrial",
+            Year = 1982,
+            Overview =
+                "A troubled child summons the courage to help a friendly alien escape Earth.",
+        };
+
+        db.Titles.Add(title);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new SearchLocal.Handler(db);
+        var results = await handler.Handle(
+            new SearchLocal.Query("E.T.", null, null),
+            TestContext.Current.CancellationToken
+        );
+
+        results.Should().Contain(r => r.TitleId == title.TitleId);
+    }
+
+    [Fact]
+    public async Task SearchLocal_returns_empty_for_punctuation_only_term()
+    {
+        using var scope = fixture.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+
+        var handler = new SearchLocal.Handler(db);
+        var results = await handler.Handle(
+            new SearchLocal.Query("&", null, null),
+            TestContext.Current.CancellationToken
+        );
+
+        results.Should().BeEmpty();
+    }
 }
