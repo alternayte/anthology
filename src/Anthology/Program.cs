@@ -5,6 +5,7 @@ using Anthology.Kernel;
 using Anthology.Modules.Admin;
 using Anthology.Modules.Catalog;
 using Anthology.Modules.Identity;
+using Anthology.Modules.Notes;
 using Anthology.Modules.Profile;
 using Anthology.Modules.Recommendations;
 using Anthology.Modules.Tracking;
@@ -66,6 +67,8 @@ builder.Services.AddCatalogModule(builder.Configuration);
 builder.Services.AddTrackingModule(builder.Configuration);
 builder.Services.AddProfileModule(builder.Configuration);
 builder.Services.AddRecommendationsModule(builder.Configuration);
+builder.Services.AddNotesModule(builder.Configuration);
+builder.Services.AddHostedService<NoteQueueWorker>();
 builder.Services.AddHostedService(sp => new EmbeddingWorker(
     sp.GetRequiredService<IServiceScopeFactory>(),
     sp.GetRequiredService<IHttpClientFactory>().CreateClient("EmbeddingApi"),
@@ -167,6 +170,7 @@ if (app.Environment.IsDevelopment())
     await services.GetRequiredService<TrackingDbContext>().Database.MigrateAsync();
     await services.GetRequiredService<ProfileDbContext>().Database.MigrateAsync();
     await services.GetRequiredService<RecommendationsDbContext>().Database.MigrateAsync();
+    await services.GetRequiredService<NotesDbContext>().Database.MigrateAsync();
 }
 
 app.Run();

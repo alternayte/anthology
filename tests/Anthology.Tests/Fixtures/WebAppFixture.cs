@@ -1,5 +1,6 @@
 using Anthology.Modules.Catalog;
 using Anthology.Modules.Identity;
+using Anthology.Modules.Notes;
 using Anthology.Modules.Profile;
 using Anthology.Modules.Recommendations;
 using Anthology.Modules.Tracking;
@@ -64,6 +65,7 @@ public sealed class WebAppFixture : IAsyncLifetime
         await sp.GetRequiredService<TrackingDbContext>().Database.MigrateAsync();
         await sp.GetRequiredService<ProfileDbContext>().Database.MigrateAsync();
         await sp.GetRequiredService<RecommendationsDbContext>().Database.MigrateAsync();
+        await sp.GetRequiredService<NotesDbContext>().Database.MigrateAsync();
 
         await WaitForProjectionsAsync(sp.GetRequiredService<IEventStoreAdmin>());
     }

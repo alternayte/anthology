@@ -29,6 +29,8 @@ migrate:
     dotnet ef database update --context CatalogDbContext
     dotnet ef database update --context TrackingDbContext
     dotnet ef database update --context ProfileDbContext
+    dotnet ef database update --context RecommendationsDbContext
+    dotnet ef database update --context NotesDbContext
     echo "All migrations applied. Deedbox applies its own schema when the app starts in Development."
 
 # One-time move of events from the old es schema into Deedbox. Start the app once first, so the deedbox schema exists.
@@ -43,7 +45,9 @@ add-migration module name:
       catalog)         dotnet ef migrations add {{name}} --context CatalogDbContext --output-dir Modules/Catalog/Migrations ;;
       tracking)        dotnet ef migrations add {{name}} --context TrackingDbContext --output-dir Modules/Tracking/Migrations ;;
       profile)         dotnet ef migrations add {{name}} --context ProfileDbContext --output-dir Modules/Profile/Migrations ;;
-      *) echo "Unknown module '{{module}}'. Use: identity, catalog, tracking, profile"; exit 1 ;;
+      recommendations) dotnet ef migrations add {{name}} --context RecommendationsDbContext --output-dir Modules/Recommendations/Migrations ;;
+      notes)           dotnet ef migrations add {{name}} --context NotesDbContext --output-dir Modules/Notes/Migrations ;;
+      *) echo "Unknown module '{{module}}'. Use: identity, catalog, tracking, profile, recommendations, notes"; exit 1 ;;
     esac
 
 # Frontend
