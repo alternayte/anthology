@@ -49,6 +49,9 @@ public static class AddTitle
 
         public async Task<Result<TitleDto>> Handle(Command command, CancellationToken ct)
         {
+            if (string.IsNullOrWhiteSpace(command.ExternalId))
+                return Error.Validation("catalog.external_id_required", "External ID is required.");
+
             var existing = await db
                 .Titles.AsNoTracking()
                 .FirstOrDefaultAsync(t => t.ExternalId == command.ExternalId, ct);

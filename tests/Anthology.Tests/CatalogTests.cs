@@ -341,6 +341,21 @@ public sealed class CatalogTests(WebAppFixture fixture) : IClassFixture<WebAppFi
         credits[1].Role.Should().Be("actor");
     }
 
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"externalId\":\"\"}")]
+    [InlineData("{\"externalId\":\"unknown-123\"}")]
+    public async Task AddTitle_rejects_missing_empty_or_unknown_external_id_with_400(string body)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = await AuthHelper.CreateAuthenticatedClientAsync(fixture.Factory, ct);
+        using var content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+
+        var response = await client.PostAsync("/api/catalog/titles", content, ct);
+
+        response.StatusCode.Should().Be(System.Net.HttpStatusCode.BadRequest);
+    }
+
     private sealed class StubTmdbApi(int tmdbId) : ITmdbApi
     {
         public Task<TmdbTvShowDetail> GetTvShowDetailAsync(
