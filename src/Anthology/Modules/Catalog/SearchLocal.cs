@@ -44,11 +44,6 @@ public static class SearchLocal
             if (string.IsNullOrWhiteSpace(trimmed))
                 return [];
 
-            var tsquery = string.Join(
-                " & ",
-                trimmed.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            );
-
             var excludeSeason = JsonNamingPolicy.SnakeCaseLower.ConvertName(
                 Catalog.MediaType.Season.ToString()
             );
@@ -56,7 +51,7 @@ public static class SearchLocal
                 Catalog.MediaType.Episode.ToString()
             );
 
-            var parameters = new List<object> { tsquery, excludeSeason, excludeEpisode };
+            var parameters = new List<object> { trimmed, excludeSeason, excludeEpisode };
             var mediaFilter = "";
 
             if (query.MediaType.HasValue)
@@ -79,11 +74,11 @@ public static class SearchLocal
                     t.media_type,
                     t.genres,
                     ts_rank(to_tsvector('english', coalesce(t.name, '') || ' ' || coalesce(t.overview, '')),
-                            to_tsquery('english', {{0}}))
+                            plainto_tsquery('english', {{0}}))
                         * (1.0 + ln(coalesce(t.popularity, 0) + 1) * 0.1) AS score
                 FROM catalog.titles t
                 WHERE to_tsvector('english', coalesce(t.name, '') || ' ' || coalesce(t.overview, ''))
-                      @@ to_tsquery('english', {{0}})
+                      @@ plainto_tsquery('english', {{0}})
                   AND t.media_type NOT IN ({{1}}, {{2}})
                   {mediaFilter}
                 ORDER BY score DESC
