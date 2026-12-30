@@ -103,6 +103,39 @@ if (args.Length > 0 && args[0] == "seed-catalog")
 // Middleware
 app.UseExceptionHandler();
 
+app.Use(
+    async (context, next) =>
+    {
+        if (
+            context.Request.Path.StartsWithSegments(
+                "/api/tracking/diary",
+                StringComparison.OrdinalIgnoreCase
+            )
+            && context.Request.Query.TryGetValue("size", out var size)
+            && (
+                size.Count != 1
+                || !int.TryParse(
+                    size[0],
+                    System.Globalization.NumberStyles.Integer,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out _
+                )
+            )
+        )
+        {
+            context.Request.Query = new QueryCollection(
+                context
+                    .Request.Query.Where(kv =>
+                        !string.Equals(kv.Key, "size", StringComparison.OrdinalIgnoreCase)
+                    )
+                    .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase)
+            );
+        }
+
+        await next(context);
+    }
+);
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();

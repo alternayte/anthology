@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Anthology.Modules.Catalog;
 using Anthology.Modules.Tracking;
 using Anthology.Tests.Fixtures;
@@ -108,6 +109,42 @@ public sealed class TrackingIntegrationTests(WebAppFixture fixture) : IClassFixt
 
         diaryEntry.Should().NotBeNull();
         diaryEntry!.Status.Should().Be(TrackedStatus.WantToConsume);
+    }
+
+    [Fact]
+    public async Task Diary_non_numeric_size_falls_back_to_default()
+    {
+        var client = await CreateAuthenticatedClientAsync();
+
+        var response = await client.GetAsync(
+            "/api/tracking/diary?size=abc",
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>(
+            TestContext.Current.CancellationToken
+        );
+        body.TryGetProperty("items", out var items).Should().BeTrue();
+        items.ValueKind.Should().Be(JsonValueKind.Array);
+    }
+
+    [Fact]
+    public async Task Diary_numeric_size_returns_ok()
+    {
+        var client = await CreateAuthenticatedClientAsync();
+
+        var response = await client.GetAsync(
+            "/api/tracking/diary?size=2",
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>(
+            TestContext.Current.CancellationToken
+        );
+        body.TryGetProperty("items", out var items).Should().BeTrue();
+        items.ValueKind.Should().Be(JsonValueKind.Array);
     }
 
     [Fact]
