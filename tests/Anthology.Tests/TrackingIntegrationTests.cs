@@ -123,4 +123,36 @@ public sealed class TrackingIntegrationTests(WebAppFixture fixture) : IClassFixt
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
+
+    [Fact]
+    public async Task Rate_item_with_non_numeric_rating_returns_400()
+    {
+        var client = await CreateAuthenticatedClientAsync();
+
+        var response = await client.PostAsync(
+            $"/api/tracking/items/{Guid.NewGuid()}/rate",
+            new StringContent(
+                "{\"rating\":\"abc\"}",
+                System.Text.Encoding.UTF8,
+                "application/json"
+            ),
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Rate_item_with_missing_body_returns_400()
+    {
+        var client = await CreateAuthenticatedClientAsync();
+
+        var response = await client.PostAsync(
+            $"/api/tracking/items/{Guid.NewGuid()}/rate",
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
 }
