@@ -320,4 +320,38 @@ public sealed class RecommendationsIntegrationTests(WebAppFixture fixture)
         );
         hiddenAfter!.Select(h => h.TitleId).Should().NotContain(visibleNeighbour);
     }
+
+    [Fact]
+    public async Task Feedback_with_unknown_signal_returns_400()
+    {
+        var client = await CreateAuthenticatedClientAsync();
+        using var content = new StringContent(
+            "{\"titleId\":\"00000000-0000-0000-0000-000000000000\",\"signal\":\"bogus\"}",
+            System.Text.Encoding.UTF8,
+            "application/json"
+        );
+
+        var response = await client.PostAsync(
+            "/api/recommendations/feedback",
+            content,
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Feedback_with_known_signal_returns_200()
+    {
+        var client = await CreateAuthenticatedClientAsync();
+        var titleId = await SeedTitleAsync("Feedback Target", 1, Embedding((0, 1f)));
+
+        var response = await client.PostAsJsonAsync(
+            "/api/recommendations/feedback",
+            new { titleId, signal = "seen" },
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
 }

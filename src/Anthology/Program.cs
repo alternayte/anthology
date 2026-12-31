@@ -12,6 +12,7 @@ using Anthology.Modules.Tracking;
 using Anthology.Workers;
 using Deedbox;
 using FluentValidation;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Npgsql;
@@ -27,6 +28,9 @@ builder.Services.ConfigureHttpJsonOptions(o =>
         new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower)
     );
 });
+
+// Malformed request binding answers 400 in every environment instead of throwing
+builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = false);
 
 // ProblemDetails + global exception handler
 builder.Services.AddProblemDetails();
