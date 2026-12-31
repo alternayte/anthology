@@ -318,6 +318,27 @@ public sealed class ListDescriptionImportTests(WebAppFixture fixture) : IClassFi
     }
 
     [Fact]
+    public async Task Import_rejects_missing_body_with_400()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var handler = RespondWith("Should not be read");
+        using var factory = CreateFactory(handler);
+        var client = await AuthHelper.CreateAuthenticatedClientAsync(factory, ct);
+        var list = await CreateListAsync(client, "Unchanged", ct);
+
+        var response = await client.PostAsync(
+            $"/api/tracking/lists/{list.ListId}/description/import",
+            null,
+            ct
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        handler.RequestCount.Should().Be(0);
+        var detail = await GetListAsync(client, list.ListId, ct);
+        detail.Description.Should().Be("Unchanged");
+    }
+
+    [Fact]
     public async Task Import_rejects_non_absolute_url_with_422_and_unreadable_text_detail()
     {
         var ct = TestContext.Current.CancellationToken;
