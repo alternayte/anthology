@@ -269,6 +269,34 @@ public sealed class ListIntegrationTests(WebAppFixture fixture) : IClassFixture<
     }
 
     [Fact]
+    public async Task Update_list_without_body_returns_bad_request()
+    {
+        var client = await CreateAuthenticatedClientAsync();
+        var createResponse = await client.PostAsJsonAsync(
+            "/api/tracking/lists",
+            new
+            {
+                Name = "Bodyless Update",
+                Description = (string?)null,
+                Visibility = "Private",
+            },
+            TestContext.Current.CancellationToken
+        );
+        var created = await createResponse.Content.ReadFromJsonAsync<CuratedListDto>(
+            JsonOptions,
+            TestContext.Current.CancellationToken
+        );
+
+        var response = await client.PutAsync(
+            $"/api/tracking/lists/{created!.ListId}",
+            content: null,
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task Unauthenticated_list_creation_returns_401()
     {
         var client = fixture.Factory.CreateClient();
