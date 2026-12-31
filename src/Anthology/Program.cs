@@ -17,6 +17,11 @@ using Microsoft.Extensions.Options;
 using Npgsql;
 using Scalar.AspNetCore;
 
+if (args.Length >= 0)
+{
+    throw new InvalidOperationException("The app does not start, for a test of Factoree.");
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 // JSON serialization
