@@ -101,6 +101,25 @@ public sealed class ListIntegrationTests(WebAppFixture fixture) : IClassFixture<
     }
 
     [Fact]
+    public async Task Create_list_with_nul_in_name_returns_bad_request()
+    {
+        var client = await CreateAuthenticatedClientAsync();
+
+        var response = await client.PostAsJsonAsync(
+            "/api/tracking/lists",
+            new
+            {
+                Name = "bad\0name",
+                Description = "D",
+                Visibility = "Private",
+            },
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task Add_items_and_get_list_returns_ordered_items()
     {
         var client = await CreateAuthenticatedClientAsync();

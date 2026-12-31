@@ -19,7 +19,11 @@ public static class CreateList
     {
         public Validator()
         {
-            RuleFor(x => x.Name).NotEmpty().MaximumLength(200);
+            RuleFor(x => x.Name)
+                .NotEmpty()
+                .MaximumLength(200)
+                .Must(name => name is null || !name.Contains('\0'))
+                .WithMessage("Name must not contain NUL characters.");
             RuleFor(x => x.Description).MaximumLength(1000).When(x => x.Description is not null);
         }
     }
