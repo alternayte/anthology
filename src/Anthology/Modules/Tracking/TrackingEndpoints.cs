@@ -222,13 +222,11 @@ public static class TrackingEndpoints
                     CancellationToken ct
                 ) =>
                 {
-                    var visibility = Enum.TryParse<ListVisibility>(
-                        request.Visibility,
-                        true,
-                        out var v
-                    )
-                        ? v
-                        : ListVisibility.Private;
+                    var visibility =
+                        Enum.TryParse<ListVisibility>(request.Visibility, true, out var v)
+                        && Enum.IsDefined(v)
+                            ? v
+                            : ListVisibility.Private;
                     return (
                         await handler.Handle(
                             new CreateList.Command(
@@ -312,13 +310,11 @@ public static class TrackingEndpoints
                     CancellationToken ct
                 ) =>
                 {
-                    ListVisibility? visibility = Enum.TryParse<ListVisibility>(
-                        request.Visibility,
-                        true,
-                        out var v
-                    )
-                        ? v
-                        : null;
+                    ListVisibility? visibility =
+                        Enum.TryParse<ListVisibility>(request.Visibility, true, out var v)
+                        && Enum.IsDefined(v)
+                            ? v
+                            : null;
                     var descProvided = request.Description is not null;
                     var desc = request.Description == "" ? null : request.Description;
                     return (
