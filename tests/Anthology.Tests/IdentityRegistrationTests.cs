@@ -30,4 +30,20 @@ public sealed class IdentityRegistrationTests(WebAppFixture fixture) : IClassFix
         );
         secondResponse.StatusCode.Should().NotBe(HttpStatusCode.OK);
     }
+
+    [Fact]
+    public async Task Registering_with_a_one_letter_password_does_not_return_ok()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = fixture.Factory.CreateClient();
+        var email = $"test-{Guid.NewGuid():N}@example.com";
+
+        var response = await client.PostAsJsonAsync(
+            "/api/identity/register",
+            new { Email = email, Password = "a" },
+            ct
+        );
+
+        response.StatusCode.Should().NotBe(HttpStatusCode.OK);
+    }
 }
