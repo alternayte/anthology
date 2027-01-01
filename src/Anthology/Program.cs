@@ -8,6 +8,7 @@ using Anthology.Modules.Identity;
 using Anthology.Modules.Notes;
 using Anthology.Modules.Profile;
 using Anthology.Modules.Recommendations;
+using Anthology.Modules.Reminders;
 using Anthology.Modules.Tracking;
 using Anthology.Workers;
 using Deedbox;
@@ -72,7 +73,13 @@ builder.Services.AddDbContext<NotesDbContext>(options =>
         .UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection"))
         .UseSnakeCaseNamingConvention()
 );
+builder.Services.AddDbContext<RemindersDbContext>(options =>
+    options
+        .UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection"))
+        .UseSnakeCaseNamingConvention()
+);
 builder.Services.AddHostedService<NoteQueueWorker>();
+builder.Services.AddHostedService<ReminderQueueWorker>();
 builder.Services.AddHostedService(sp => new EmbeddingWorker(
     sp.GetRequiredService<IServiceScopeFactory>(),
     sp.GetRequiredService<IHttpClientFactory>().CreateClient("EmbeddingApi"),
@@ -175,6 +182,7 @@ if (app.Environment.IsDevelopment())
     await services.GetRequiredService<ProfileDbContext>().Database.MigrateAsync();
     await services.GetRequiredService<RecommendationsDbContext>().Database.MigrateAsync();
     await services.GetRequiredService<NotesDbContext>().Database.MigrateAsync();
+    await services.GetRequiredService<RemindersDbContext>().Database.MigrateAsync();
 }
 
 app.Run();

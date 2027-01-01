@@ -3,6 +3,7 @@ using Anthology.Modules.Identity;
 using Anthology.Modules.Notes;
 using Anthology.Modules.Profile;
 using Anthology.Modules.Recommendations;
+using Anthology.Modules.Reminders;
 using Anthology.Modules.Tracking;
 using Deedbox;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -66,6 +67,7 @@ public sealed class WebAppFixture : IAsyncLifetime
         await sp.GetRequiredService<ProfileDbContext>().Database.MigrateAsync();
         await sp.GetRequiredService<RecommendationsDbContext>().Database.MigrateAsync();
         await sp.GetRequiredService<NotesDbContext>().Database.MigrateAsync();
+        await sp.GetRequiredService<RemindersDbContext>().Database.MigrateAsync();
 
         await WaitForProjectionsAsync(sp.GetRequiredService<IEventStoreAdmin>());
     }
