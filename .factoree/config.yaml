@@ -114,24 +114,10 @@ verify:
       run: DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 dotnet test Anthology.slnx
     - name: web
       run: cd src/Anthology/ClientApp && npm run generate && npx vite build
-  coverage:
-    run: DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 dotnet build Anthology.slnx &&
-      mkdir -p TestResults && DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 dotnet
-      "$HOME/.nuget/packages/dotnet-coverage/18.12.0/tools/net8.0/any/dotnet-coverage.dll"
-      collect "dotnet test Anthology.slnx --no-build" -f cobertura -o
-      TestResults/coverage.cobertura.xml -if "**/Anthology.dll"
-    report: TestResults/coverage.cobertura.xml
   testReport:
     run: DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 dotnet test Anthology.slnx --logger
       "trx;LogFileName=test-report.trx" --results-directory TestResults
     report: TestResults/test-report.trx
-probes:
-  db:
-    run: docker compose -f docker-compose.yml -f .factoree/compose.yaml exec -T
-      postgres psql -U anthology -d anthology -At -c "$FACTOREE_PROBE_INPUT"
-    description: Runs one SQL query from FACTOREE_PROBE_INPUT on the postgres
-      service (anthology PostgreSQL database) and prints each row on a line,
-      columns split by |.
 services:
   compose: docker-compose.yml
   profiles: []
