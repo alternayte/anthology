@@ -217,6 +217,17 @@ public sealed class ProjectionRebuildTests(WebAppFixture fixture) : IClassFixtur
     }
 
     [Fact]
+    public async Task Rebuild_blank_projection_returns_404()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = await CreateAuthenticatedClientAsync();
+
+        var response = await client.PostAsync("/admin/projections/%20/rebuild", null, ct);
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task Rebuild_unauthenticated_returns_401()
     {
         var client = fixture.Factory.CreateClient();

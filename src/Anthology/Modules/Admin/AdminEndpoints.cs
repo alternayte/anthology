@@ -114,6 +114,9 @@ public static class AdminEndpoints
             "/{name}/rebuild",
             async (string name, IEventStoreAdmin admin, CancellationToken ct) =>
             {
+                if (string.IsNullOrWhiteSpace(name))
+                    return Results.NotFound();
+
                 try
                 {
                     var jobId = await admin.RebuildAsync(name, ct);
