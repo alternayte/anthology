@@ -95,12 +95,14 @@ public static class IdentityModule
                     if (errors.Count > 0)
                         return Results.ValidationProblem(errors);
 
-                    var result = await signInManager.PasswordSignInAsync(
-                        request.Email,
-                        request.Password,
-                        isPersistent: true,
-                        lockoutOnFailure: false
-                    );
+                    var result = request.Email.Contains('\0')
+                        ? SignInResult.Failed
+                        : await signInManager.PasswordSignInAsync(
+                            request.Email,
+                            request.Password,
+                            isPersistent: true,
+                            lockoutOnFailure: false
+                        );
                     if (!result.Succeeded)
                         return TypedResults.Problem(
                             "Invalid credentials.",
