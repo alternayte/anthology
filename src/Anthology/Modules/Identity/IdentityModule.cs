@@ -61,6 +61,8 @@ public static class IdentityModule
                     var errors = new Dictionary<string, string[]>();
                     if (string.IsNullOrWhiteSpace(request.Email))
                         errors["email"] = ["Email is required."];
+                    else if (request.Email.Length > 256)
+                        errors["email"] = ["Email must be 256 characters or fewer."];
                     if (string.IsNullOrWhiteSpace(request.Password))
                         errors["password"] = ["Password is required."];
                     if (errors.Count > 0)

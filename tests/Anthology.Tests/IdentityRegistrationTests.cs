@@ -32,6 +32,22 @@ public sealed class IdentityRegistrationTests(WebAppFixture fixture) : IClassFix
     }
 
     [Fact]
+    public async Task Registering_with_an_email_longer_than_256_characters_returns_bad_request()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = fixture.Factory.CreateClient();
+        var email = new string('a', 300) + "@example.test";
+
+        var response = await client.PostAsJsonAsync(
+            "/api/identity/register",
+            new { Email = email, Password = "Password123!" },
+            ct
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
     public async Task Registering_with_a_one_letter_password_does_not_return_ok()
     {
         var ct = TestContext.Current.CancellationToken;
