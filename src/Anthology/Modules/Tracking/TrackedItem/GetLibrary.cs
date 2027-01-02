@@ -58,7 +58,7 @@ public static class GetLibrary
 
             var ordered = ApplySort(query, sort, descending);
 
-            if (cursor is not null && TryDecodeCursor(cursor, out var cursorValues))
+            if (cursor is not null && TryDecodeCursor(cursor, sort, out var cursorValues))
                 ordered =
                     (IOrderedQueryable<LibraryItem>)
                         ApplySeek(ordered, sort, descending, cursorValues);
@@ -122,33 +122,25 @@ public static class GetLibrary
         {
             return (sort, desc) switch
             {
-                ("added", true) => q.Where(x =>
-                    x.AddedAt < DateTimeOffset.Parse(cursor.sortVal)
-                    || (
-                        x.AddedAt == DateTimeOffset.Parse(cursor.sortVal)
-                        && x.TitleId.CompareTo(cursor.tiebreaker) < 0
-                    )
+                ("added", true) when DateTimeOffset.TryParse(cursor.sortVal, out var addedAtDesc) =>
+                    q.Where(x =>
+                        x.AddedAt < addedAtDesc
+                        || (x.AddedAt == addedAtDesc && x.TitleId.CompareTo(cursor.tiebreaker) < 0)
+                    ),
+                ("added", false) when DateTimeOffset.TryParse(cursor.sortVal, out var addedAtAsc) =>
+                    q.Where(x =>
+                        x.AddedAt > addedAtAsc
+                        || (x.AddedAt == addedAtAsc && x.TitleId.CompareTo(cursor.tiebreaker) > 0)
+                    ),
+                ("rating", true) when int.TryParse(cursor.sortVal, out var ratingDesc) => q.Where(
+                    x =>
+                        x.Rating < ratingDesc
+                        || (x.Rating == ratingDesc && x.TitleId.CompareTo(cursor.tiebreaker) < 0)
                 ),
-                ("added", false) => q.Where(x =>
-                    x.AddedAt > DateTimeOffset.Parse(cursor.sortVal)
-                    || (
-                        x.AddedAt == DateTimeOffset.Parse(cursor.sortVal)
-                        && x.TitleId.CompareTo(cursor.tiebreaker) > 0
-                    )
-                ),
-                ("rating", true) => q.Where(x =>
-                    x.Rating < int.Parse(cursor.sortVal)
-                    || (
-                        x.Rating == int.Parse(cursor.sortVal)
-                        && x.TitleId.CompareTo(cursor.tiebreaker) < 0
-                    )
-                ),
-                ("rating", false) => q.Where(x =>
-                    x.Rating > int.Parse(cursor.sortVal)
-                    || (
-                        x.Rating == int.Parse(cursor.sortVal)
-                        && x.TitleId.CompareTo(cursor.tiebreaker) > 0
-                    )
+                ("rating", false) when int.TryParse(cursor.sortVal, out var ratingAsc) => q.Where(
+                    x =>
+                        x.Rating > ratingAsc
+                        || (x.Rating == ratingAsc && x.TitleId.CompareTo(cursor.tiebreaker) > 0)
                 ),
                 ("title", true) => q.Where(x =>
                     string.Compare(x.Title, cursor.sortVal) < 0
@@ -179,6 +171,7 @@ public static class GetLibrary
 
         private static bool TryDecodeCursor(
             string cursor,
+            string sort,
             out (string sortVal, Guid tiebreaker) result
         )
         {
@@ -187,7 +180,11 @@ public static class GetLibrary
             {
                 var decoded = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(cursor));
                 var parts = decoded.Split('|', 2);
-                if (parts.Length == 2 && Guid.TryParse(parts[1], out var tiebreaker))
+                if (
+                    parts.Length == 2
+                    && Guid.TryParse(parts[1], out var tiebreaker)
+                    && IsValidSortValue(sort, parts[0])
+                )
                 {
                     result = (parts[0], tiebreaker);
                     return true;
@@ -199,5 +196,15 @@ public static class GetLibrary
                 return false;
             }
         }
+
+        private static bool IsValidSortValue(string sort, string value) =>
+            sort switch
+            {
+                "added" => DateTimeOffset.TryParse(value, out _),
+                "finished" => DateTimeOffset.TryParse(value, out _),
+                "rating" => int.TryParse(value, out _),
+                "title" => true,
+                _ => false,
+            };
     }
 }
