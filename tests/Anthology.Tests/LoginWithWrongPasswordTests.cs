@@ -36,4 +36,20 @@ public sealed class LoginWithWrongPasswordTests(WebAppFixture fixture)
             .Should()
             .NotContain(cookie => cookie.StartsWith("anthology.auth=", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public async Task Login_with_nul_character_in_email_returns_401_invalid_credentials()
+    {
+        var client = fixture.Factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync(
+            "/api/identity/login",
+            new { Email = "member\0@example.test", Password = "wrongpass" },
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        body.Should().Contain("Invalid credentials");
+    }
 }
