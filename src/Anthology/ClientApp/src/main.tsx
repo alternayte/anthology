@@ -14,6 +14,16 @@ client.setConfig({
   fetch: (request) => fetch(new Request(request, { credentials: 'include' })),
 })
 
+const startViewTransition = document.startViewTransition?.bind(document)
+if (startViewTransition) {
+  document.startViewTransition = (options) => {
+    const transition = startViewTransition(options)
+    void transition.ready.catch(() => {})
+    void transition.finished.catch(() => {})
+    return transition
+  }
+}
+
 const router = createRouter({ routeTree, defaultViewTransition: true, defaultPreload: 'intent' })
 
 declare module '@tanstack/react-router' {

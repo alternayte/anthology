@@ -113,10 +113,13 @@ function SearchPage() {
   if (!user) return <Navigate to="/login" />
 
   const submitSearch = (newTerm: string, newMedia?: string) => {
+    const nextTerm = newTerm || ''
+    const nextMedia = (newMedia !== undefined ? newMedia : mediaFilter) || ''
+    if (nextTerm === searchTerm && nextMedia === mediaFilter) return
     navigate({
       search: {
-        term: newTerm || undefined,
-        media: (newMedia !== undefined ? newMedia : mediaFilter) || undefined,
+        term: nextTerm || undefined,
+        media: nextMedia || undefined,
       } as SearchParams,
     })
   }
