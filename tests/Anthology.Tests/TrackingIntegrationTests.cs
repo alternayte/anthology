@@ -162,6 +162,50 @@ public sealed class TrackingIntegrationTests(WebAppFixture fixture) : IClassFixt
     }
 
     [Fact]
+    public async Task Library_with_malformed_added_cursor_returns_ok()
+    {
+        var client = await CreateAuthenticatedClientAsync();
+
+        var response = await client.GetAsync(
+            "/api/tracking/library?sort=added&cursor=YWJjfDExMTExMTExLTExMTEtMTExMS0xMTExLTExMTExMTExMTExMQ%3D%3D",
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Theory]
+    [InlineData("added", "abc")]
+    [InlineData("finished", "abc")]
+    [InlineData("rating", "abc")]
+    public async Task Library_with_unparseable_cursor_is_ignored(string sort, string value)
+    {
+        var client = await CreateAuthenticatedClientAsync();
+        var titleId = await SeedTitleAsync();
+        await client.PostAsJsonAsync(
+            $"/api/tracking/items/{titleId}/want",
+            new { },
+            TestContext.Current.CancellationToken
+        );
+
+        var cursor = Convert.ToBase64String(
+            System.Text.Encoding.UTF8.GetBytes($"{value}|{Guid.NewGuid()}")
+        );
+        var response = await client.GetAsync(
+            $"/api/tracking/library?sort={sort}&cursor={Uri.EscapeDataString(cursor)}",
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>(
+            TestContext.Current.CancellationToken
+        );
+        var items = body.GetProperty("items");
+        items.GetArrayLength().Should().Be(1);
+        items[0].GetProperty("titleId").GetGuid().Should().Be(titleId);
+    }
+
+    [Fact]
     public async Task Rate_item_with_non_numeric_rating_returns_400()
     {
         var client = await CreateAuthenticatedClientAsync();
